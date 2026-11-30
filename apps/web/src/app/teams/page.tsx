@@ -9,6 +9,15 @@ export const metadata: Metadata = {
   description: 'Todos os 30 times da NBA. Conferência Leste e Oeste, logos, cores e informações.',
 };
 
+const DIVISION_PT: Record<string, string> = {
+  Atlantic: 'Atlântico',
+  Central: 'Central',
+  Southeast: 'Sudeste',
+  Northwest: 'Noroeste',
+  Pacific: 'Pacífico',
+  Southwest: 'Sudoeste',
+};
+
 export default function TeamsPage() {
   const allTeams = getAllTeams();
   const eastTeams = allTeams.filter((t) => t.conference === 'east').sort((a, b) => a.name.localeCompare(b.name));
@@ -44,7 +53,7 @@ export default function TeamsPage() {
               <div className={styles.teamCardInfo}>
                 <span className={styles.teamCardName}>{team.name}</span>
                 <span className={styles.teamCardDetail}>{team.city}</span>
-                <span className={styles.teamCardDivision}>{team.division}</span>
+                <span className={styles.teamCardDivision}>{DIVISION_PT[team.division] ?? team.division}</span>
               </div>
             </Link>
           ))}
@@ -76,7 +85,7 @@ export default function TeamsPage() {
               <div className={styles.teamCardInfo}>
                 <span className={styles.teamCardName}>{team.name}</span>
                 <span className={styles.teamCardDetail}>{team.city}</span>
-                <span className={styles.teamCardDivision}>{team.division}</span>
+                <span className={styles.teamCardDivision}>{DIVISION_PT[team.division] ?? team.division}</span>
               </div>
             </Link>
           ))}

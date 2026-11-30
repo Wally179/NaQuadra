@@ -1,66 +1,63 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Database, Code, Server, AppWindow } from 'lucide-react';
 import styles from './page.module.css';
 
 export const metadata: Metadata = {
   title: 'Sobre o Projeto',
-  description: 'Na Quadra é um portfólio técnico fullstack com Next.js, NestJS, AWS e arquitetura serverless.',
+  description: 'Na Quadra é um projeto fullstack em monorepo com Next.js, NestJS, PostgreSQL e dados reais da ESPN.',
 };
 
 const TECH_STACK = [
-  { emoji: '⚛️', name: 'Next.js 16', role: 'App Router + SSR/SSG' },
-  { emoji: '🔷', name: 'TypeScript', role: 'Type-safety end-to-end' },
-  { emoji: '💚', name: 'Node.js', role: 'Runtime backend' },
+  { emoji: '⚛️', name: 'Next.js 16', role: 'App Router + SSR/ISR' },
+  { emoji: '🔷', name: 'TypeScript', role: 'Tipagem ponta a ponta' },
   { emoji: '🏛️', name: 'NestJS', role: 'API REST modular' },
-  { emoji: '🐬', name: 'MySQL', role: 'Dados relacionais (users, teams)' },
-  { emoji: '🍃', name: 'MongoDB', role: 'Artigos e conteúdo dinâmico' },
-  { emoji: '⚡', name: 'DynamoDB', role: 'Scores em tempo real' },
-  { emoji: '☁️', name: 'AWS Lambda', role: 'Workers serverless' },
-  { emoji: '📬', name: 'AWS SQS', role: 'Fila de eventos/mensageria' },
-  { emoji: '📢', name: 'AWS SNS', role: 'Notificações push' },
-  { emoji: '🪣', name: 'AWS S3', role: 'Assets e mídia' },
-  { emoji: '⚙️', name: 'GitHub Actions', role: 'CI/CD automatizado' },
-  { emoji: '🌀', name: 'Turborepo', role: 'Monorepo management' },
-  { emoji: '🎨', name: 'CSS Modules', role: 'Design system sem framewk.' },
+  { emoji: '🐘', name: 'PostgreSQL (Neon)', role: 'Usuários, perfis e preferências' },
+  { emoji: '🍃', name: 'MongoDB (Atlas)', role: 'Conteúdo editorial (opcional)' },
+  { emoji: '🏀', name: 'ESPN API', role: 'Placar, classificação, elencos e notícias' },
+  { emoji: '📰', name: 'NewsAPI + GNews', role: 'Agregação de notícias em PT-BR' },
+  { emoji: '▲', name: 'Vercel', role: 'Hospedagem do frontend' },
+  { emoji: '🚀', name: 'Render', role: 'Hospedagem da API (plano gratuito)' },
+  { emoji: '⚙️', name: 'GitHub Actions', role: 'CI: typecheck e build' },
+  { emoji: '🌀', name: 'Turborepo + pnpm', role: 'Gerenciamento do monorepo' },
+  { emoji: '🎨', name: 'CSS Modules', role: 'Design system próprio' },
 ];
 
 const FEATURES = [
   {
     icon: '🏀',
-    title: 'Scoreboard em Tempo Real',
-    desc: 'Jogos ao vivo com integração à API da ESPN. Um Lambda worker consome o feed da API a cada 30s, publica via SQS e atualiza o DynamoDB. O frontend faz polling inteligente com cache de edge (CDN) para minimizar latência.',
-    tags: ['Lambda', 'SQS', 'DynamoDB', 'ESPN API'],
+    title: 'Placar e Jogos ao Vivo',
+    desc: 'Jogos do dia, box score, comparativo de times e lance a lance com dados reais da ESPN. A tela atualiza sozinha enquanto há jogos ao vivo.',
+    tags: ['ESPN API', 'Next.js', 'Polling'],
   },
   {
     icon: '📰',
-    title: 'Feed de Notícias com Multi-fonte',
-    desc: 'NestJS com arquitetura modular (Module/Service/Repository). Artigos vêm de múltiplas fontes (RSS, API, CMS) e são normalizados e persistidos no MongoDB. Suporta publicação interna por editores.',
-    tags: ['NestJS', 'MongoDB', 'RSS Ingestion'],
+    title: 'Notícias Agregadas',
+    desc: 'A API combina ESPN Brasil, NewsAPI e GNews, remove duplicatas, mantém cache em memória e ordena o feed por relevância para usuários logados.',
+    tags: ['NestJS', 'Cache', 'Personalização'],
+  },
+  {
+    icon: '🛡️',
+    title: 'Resiliência com Fallback',
+    desc: 'Se a API gratuita estiver "dormindo", o frontend busca os dados diretamente na ESPN, mantendo o site utilizável.',
+    tags: ['Graceful degradation', 'ISR'],
   },
   {
     icon: '📚',
     title: 'Glossário Educativo',
-    desc: 'Camada de educação para fãs iniciantes. Termos explicados em português, com busca full-text e filtros por dificuldade. Uma das diferenciações do produto e argumento de negócio para retenção de usuários.',
-    tags: ['MongoDB', 'Full-text search'],
+    desc: 'Termos do basquete explicados em português, com busca (ignorando acentos) e filtros por categoria — pensado para quem está começando.',
+    tags: ['Educação', 'Busca'],
   },
   {
-    icon: '🔔',
-    title: 'Notificações Inteligentes',
-    desc: 'Usuários se inscrevem em times favoritos. Um Lambda consome eventos de jogo do SQS e publica notificações via SNS para os assinantes, com suporte a WebPush e e-mail.',
-    tags: ['Lambda', 'SNS', 'SQS', 'WebPush'],
+    icon: '⭐',
+    title: 'Perfil e Favoritos',
+    desc: 'Cadastro, escolha do time do coração, times seguidos e jogadores favoritos, salvos no PostgreSQL.',
+    tags: ['JWT', 'PostgreSQL', 'TypeORM'],
   },
   {
     icon: '🔐',
-    title: 'Auth com JWT + Refresh Token',
-    desc: 'Autenticação stateless com JWT de curta duração e refresh tokens rotativos armazenados de forma segura. Roles de usuário (fan, editor, admin) controlam acesso à API com Guards do NestJS.',
-    tags: ['JWT', 'NestJS Guards', 'MySQL'],
-  },
-  {
-    icon: '📊',
-    title: 'Migração de Legado → Serverless',
-    desc: 'Demonstra a migração gradual de um monolito NestJS para uma arquitetura de microserviços/serverless na AWS. Primeiro os workers independentes migram para Lambda, preservando a API core estável.',
-    tags: ['Node.js', 'Lambda', 'Strangler Fig Pattern'],
+    title: 'Autenticação com Refresh Token',
+    desc: 'JWT de curta duração com refresh token rotativo (hash SHA-256 + bcrypt) e proxies no Next.js para evitar CORS.',
+    tags: ['JWT', 'NestJS Guards', 'Segurança'],
   },
 ];
 
@@ -72,8 +69,8 @@ export default function AboutPage() {
         <span className={styles.heroEmoji}>🏗️</span>
         <h1 className={styles.heroTitle}>Sobre o Na Quadra</h1>
         <p className={styles.heroSubtitle}>
-          Um portfólio técnico fullstack construído intencionalmente para demonstrar arquitetura moderna,
-          integração com AWS, e domínio de Node.js/React em escala.
+          Um projeto fullstack feito para acompanhar a NBA em português, com dados reais,
+          foco em quem está começando e uma arquitetura moderna em monorepo.
         </p>
       </div>
 
@@ -98,38 +95,28 @@ export default function AboutPage() {
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>
           <Code className={styles.sectionIcon} />
-          Arquitetura Frontend
+          Arquitetura
         </h2>
         <div className={styles.archDiagram}>
           <pre className={styles.archCode}>{`
-  ┌─────────────────────────────────────────────────────────┐
-  │                    CLIENTE (Browser)                     │
-  │  Next.js 16 · App Router · SSR/SSG · CSS Modules        │
-  └──────────────────────┬──────────────────────────────────┘
+  ┌──────────────────────────────────────────────┐
+  │               Navegador (cliente)             │
+  └──────────────────────┬───────────────────────┘
                          │ HTTPS
-  ┌──────────────────────▼──────────────────────────────────┐
-  │                   AWS CloudFront (CDN)                   │
-  └──────────────────────┬──────────────────────────────────┘
-                         │
-  ┌──────────────────────▼──────────────────────────────────┐
-  │               NestJS API (apps/api)                      │
-  │  Auth · Teams · Players · Articles · Standings           │
-  │  ┌──────────┐ ┌──────────┐ ┌──────────┐                 │
-  │  │  MySQL   │ │ MongoDB  │ │DynamoDB  │                 │
-  │  │ (users)  │ │(articles)│ │(scores)  │                 │
-  │  └──────────┘ └──────────┘ └──────────┘                 │
-  └──────────┬────────────────────────┬────────────────────-┘
-             │ publica eventos        │
-  ┌──────────▼──────────┐  ┌─────────▼─────────────────────┐
-  │     AWS SQS         │  │        AWS SNS                 │
-  │  game-events-queue  │  │  notificações para usuários    │
-  └──────────┬──────────┘  └────────────────────────────────┘
-             │ consome
-  ┌──────────▼──────────────────────────────────────────────┐
-  │                  AWS Lambda Workers                       │
-  │  score-sync · news-ingestion · notification-dispatch     │
-  │                ↕ ESPN API / RSS Feeds                    │
-  └─────────────────────────────────────────────────────────┘
+  ┌──────────────────────▼───────────────────────┐
+  │  Next.js 16 na Vercel (SSR/ISR + rotas /api)  │
+  │  proxies de auth · fallback direto na ESPN    │
+  └───────────┬───────────────────────┬──────────┘
+              │ REST                  │ fallback
+  ┌───────────▼──────────┐   ┌────────▼──────────┐
+  │  NestJS no Render    │   │     ESPN API       │
+  │  Auth · Jogos · News │──▶│  placar · elencos  │
+  └───────────┬──────────┘   │  classificação     │
+              │              └────────────────────┘
+  ┌───────────▼──────────┐
+  │ PostgreSQL (Neon)    │
+  │ usuários e favoritos │
+  └──────────────────────┘
   `}</pre>
         </div>
       </section>
@@ -138,7 +125,7 @@ export default function AboutPage() {
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>
           <Database className={styles.sectionIcon} />
-          Funcionalidades Técnicas
+          Funcionalidades
         </h2>
         <div className={styles.featuresList}>
           {FEATURES.map((f) => (
@@ -162,28 +149,21 @@ export default function AboutPage() {
       <div className={styles.cta}>
         <h2 className={styles.ctaTitle}>
           <Server className={styles.sectionIcon} />
-          Backend e Integração (BFF)
+          Código aberto
         </h2>
         <p className={styles.ctaText}>
-          Este projeto é um portfólio vivo. O código-fonte está disponível no GitHub,
-          incluindo CI/CD, testes, infraestrutura AWS e arquitetura de produção.
+          O código-fonte está disponível no GitHub, incluindo CI automatizado e a configuração
+          de deploy. O backend roda em plano gratuito, então o primeiro acesso após um período
+          sem uso pode levar alguns segundos.
         </p>
         <div className={styles.ctaLinks}>
           <a
-            href="https://github.com/Wally179"
+            href="https://github.com/Wally179/NaQuadra"
             target="_blank"
             rel="noopener noreferrer"
             className={`${styles.ctaLink} ${styles.ctaPrimary}`}
           >
-            GitHub →
-          </a>
-          <a
-            href="https://linkedin.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${styles.ctaLink} ${styles.ctaSecondary}`}
-          >
-            LinkedIn
+            Ver no GitHub →
           </a>
         </div>
       </div>

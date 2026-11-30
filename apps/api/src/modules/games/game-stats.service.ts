@@ -260,8 +260,8 @@ export class GameStatsService {
       const periods: PeriodScore[] = homeLinescores.map((ls: any, i: number) => ({
         period: i + 1,
         label: i < 4 ? `Q${i + 1}` : `OT${i - 3}`,
-        homeScore: ls.value || 0,
-        awayScore: awayLinescores[i]?.value || 0,
+        homeScore: Number(ls.displayValue ?? ls.value ?? 0) || 0,
+        awayScore: Number(awayLinescores[i]?.displayValue ?? awayLinescores[i]?.value ?? 0) || 0,
       }));
 
       this.setCache(cacheKey, periods, ttl);

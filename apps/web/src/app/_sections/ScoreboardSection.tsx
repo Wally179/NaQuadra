@@ -70,23 +70,24 @@ export async function ScoreboardSection() {
 
   try {
     const todayYmd = getNbaTodayYmd();
-    const weekAheadYmd = addDaysYmd(todayYmd, 7);
+    const fetchDay = (ymd: string) =>
+      fetchScoreboard(ymd).catch(() => [] as ScoreboardGame[]);
 
-    // Single range request replaces up to 15-45 sequential/batched requests
-    const upcoming = await fetchScoreboard(`${todayYmd}-${weekAheadYmd}`).catch(
-      () => [] as ScoreboardGame[],
+    // One parallel batch for the next 7 days (replaces up to 45 requests)
+    const upcomingDays = await Promise.all(
+      Array.from({ length: 7 }, (_, i) => fetchDay(addDaysYmd(todayYmd, i))),
     );
+    const upcoming = upcomingDays.flat();
 
     if (upcoming.length > 0) {
       games = upcoming.map(mapToNormalizedGame).slice(0, 6);
     } else {
-      // Offseason fallback: 1 single range request looking back 30 days
+      // Offseason fallback: one parallel batch looking back 21 days
       isOffseason = true;
-      const monthAgoYmd = addDaysYmd(todayYmd, -30);
-      const yesterdayYmd = addDaysYmd(todayYmd, -1);
-      const past = await fetchScoreboard(`${monthAgoYmd}-${yesterdayYmd}`).catch(
-        () => [] as ScoreboardGame[],
+      const pastDays = await Promise.all(
+        Array.from({ length: 21 }, (_, i) => fetchDay(addDaysYmd(todayYmd, -(i + 1)))),
       );
+      const past = pastDays.flat();
       if (past.length > 0) {
         const mapped = past.map(mapToNormalizedGame);
         mapped.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());

@@ -68,7 +68,7 @@ const postgresImports = hasValidPostgresUrl
           type: 'postgres' as const,
           url: config.get<string>('database.postgres.url'),
           entities: [__dirname + '/modules/**/*.entity{.ts,.js}'],
-          synchronize: true,
+          synchronize: process.env.DB_SYNCHRONIZE === 'true' || !isProd,
           ssl: isProd ? { rejectUnauthorized: false } : undefined,
           logging: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
           retryAttempts: 2,

@@ -41,7 +41,10 @@ export class BallDontLieService {
 
       if (!data?.data) return [];
 
-      const results: RecentGameResult[] = data.data.map((game: any) => {
+      const finished = data.data.filter(
+        (g: any) => (g.home_team_score || 0) > 0 || (g.visitor_team_score || 0) > 0,
+      );
+      const results: RecentGameResult[] = finished.map((game: any) => {
         const isHome = game.home_team?.id === bdlTeamId;
         const ownScore = isHome ? game.home_team_score : game.visitor_team_score;
         const oppScore = isHome ? game.visitor_team_score : game.home_team_score;
@@ -78,7 +81,9 @@ export class BallDontLieService {
 
       if (!data?.data) return [];
 
-      const results: HeadToHeadGame[] = data.data.map((game: any) => ({
+      const results: HeadToHeadGame[] = data.data
+        .filter((g: any) => (g.home_team_score || 0) > 0 || (g.visitor_team_score || 0) > 0)
+        .map((game: any) => ({
         date: game.date,
         homeTeamId: String(game.home_team?.id || ''),
         awayTeamId: String(game.visitor_team?.id || ''),

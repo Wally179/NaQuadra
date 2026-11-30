@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { BookOpen, Search } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { MOCK_GLOSSARY } from '@/data/mock-glossary';
 import type { GlossaryCategory } from '@naquadra/types';
 import styles from './page.module.css';
@@ -46,21 +46,22 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   advanced: '● Avançado',
 };
 
+const stripAccents = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const TERM_BY_SLUG = new Map(MOCK_GLOSSARY.map((e) => [e.slug, e]));
+
 export default function GlossaryPage() {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<GlossaryCategory | 'all'>('all');
 
   const filtered = useMemo(() => {
+    const q = stripAccents(search.trim().replace(/-/g, ' '));
     return MOCK_GLOSSARY.filter((entry) => {
-      const searchNormalized = search.toLowerCase().replace(/-/g, ' ');
-      const termNormalized = entry.term.toLowerCase().replace(/-/g, ' ');
-      const slugNormalized = entry.slug.toLowerCase().replace(/-/g, ' ');
-      
       const matchesSearch =
-        search === '' ||
-        termNormalized.includes(searchNormalized) ||
-        slugNormalized.includes(searchNormalized) ||
-        entry.shortDefinition.toLowerCase().includes(search.toLowerCase());
+        q === '' ||
+        stripAccents(entry.term.replace(/-/g, ' ')).includes(q) ||
+        stripAccents(entry.slug.replace(/-/g, ' ')).includes(q) ||
+        stripAccents(entry.shortDefinition).includes(q);
 
       const matchesCategory =
         activeCategory === 'all' || entry.category === activeCategory;
@@ -70,7 +71,8 @@ export default function GlossaryPage() {
   }, [search, activeCategory]);
 
   const handleRelatedClick = (slug: string) => {
-    setSearch(slug.replace(/-/g, ' '));
+    const target = TERM_BY_SLUG.get(slug);
+    setSearch(target ? target.term.replace(/\s*\(.*\)$/, '') : slug.replace(/-/g, ' '));
     setActiveCategory('all');
   };
 
@@ -105,6 +107,7 @@ export default function GlossaryPage() {
         {CATEGORIES.map((cat) => (
           <button
             key={cat.key}
+            type="button"
             className={`${styles.filterBtn} ${activeCategory === cat.key ? styles.filterActive : ''}`}
             onClick={() => setActiveCategory(cat.key)}
             role="tab"
@@ -140,18 +143,20 @@ export default function GlossaryPage() {
                 </span>
               </div>
               <p className={styles.entryDefinition}>{entry.shortDefinition}</p>
-              {entry.relatedTerms.length > 0 && (
+              {entry.relatedTerms.filter((slug) => TERM_BY_SLUG.has(slug)).length > 0 && (
                 <div className={styles.relatedTerms}>
-                  {entry.relatedTerms.map((slug) => (
-                    <button
-                      key={slug}
-                      className={styles.relatedTag}
-                      onClick={() => handleRelatedClick(slug)}
-                      type="button"
-                    >
-                      {slug.replace(/-/g, ' ')}
-                    </button>
-                  ))}
+                  {entry.relatedTerms
+                    .filter((slug) => TERM_BY_SLUG.has(slug))
+                    .map((slug) => (
+                      <button
+                        key={slug}
+                        className={styles.relatedTag}
+                        onClick={() => handleRelatedClick(slug)}
+                        type="button"
+                      >
+                        {TERM_BY_SLUG.get(slug)!.term.replace(/\s*\(.*\)$/, '')}
+                      </button>
+                    ))}
                 </div>
               )}
             </article>

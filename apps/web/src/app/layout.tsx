@@ -61,8 +61,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body className={`${inter.variable} ${plusJakartaSans.variable} ${dmMono.variable}`}>
         <AuthProvider>
+          <a href="#main-content" className="nq-skip-link">Pular para o conteúdo</a>
           <Header />
-          <main className="nq-main">
+          <main id="main-content" className="nq-main">
             {children}
           </main>
           <Footer />

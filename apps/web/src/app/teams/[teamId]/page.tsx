@@ -14,6 +14,15 @@ interface PageProps {
   params: Promise<{ teamId: string }>;
 }
 
+const DIVISION_PT: Record<string, string> = {
+  Atlantic: 'Divisão Atlântico',
+  Central: 'Divisão Central',
+  Southeast: 'Divisão Sudeste',
+  Northwest: 'Divisão Noroeste',
+  Pacific: 'Divisão Pacífico',
+  Southwest: 'Divisão Sudoeste',
+};
+
 export async function generateStaticParams() {
   return getAllTeams().map((team) => ({ teamId: team.id }));
 }
@@ -175,7 +184,7 @@ export default async function TeamDetailPage({ params }: PageProps) {
             <span className={`${styles.badge} ${styles.badgeTeam}`}>
               {team.conference === 'east' ? 'Conferência Leste' : 'Conferência Oeste'}
             </span>
-            <span className={styles.badge}>{team.division}</span>
+            <span className={styles.badge}>{DIVISION_PT[team.division] ?? team.division}</span>
           </div>
         </div>
       </div>

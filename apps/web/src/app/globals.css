@@ -334,6 +334,24 @@ input, textarea, select {
   animation: fadeIn var(--nq-duration-enter) var(--nq-ease-out) forwards;
 }
 
+/* === SKIP LINK === */
+.nq-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 1000;
+  padding: 8px 16px;
+  background: var(--nq-brand-primary);
+  color: #0a0a0c;
+  font-weight: 700;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.nq-skip-link:focus {
+  left: 8px;
+}
+
 /* === SPINNER === */
 @keyframes spin {
   from { transform: rotate(0deg); }

@@ -8,9 +8,9 @@
   z-index: 100;
   width: 100%;
   height: var(--nq-header-height);
-  background: rgba(10, 10, 12, 0.96);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: #0a0a0c;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid var(--nq-border-subtle);
   display: flex;
   align-items: center;
@@ -158,7 +158,7 @@
 .searchForm {
   display: flex;
   align-items: center;
-  width: min(170px, 42vw);
+  width: min(120px, 30vw);
   animation: searchExpand 0.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
