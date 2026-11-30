@@ -136,6 +136,12 @@ async function espnFetchJson<T>(url: string, revalidate = 60): Promise<T | null>
   }
 }
 
+function formatPeriodLabel(period?: number): string | null {
+  if (!period || period <= 0) return null;
+  if (period <= 4) return `Q${period}`;
+  return period === 5 ? 'OT' : `OT${period - 4}`;
+}
+
 // ── Scoreboard (flat format) ──
 export async function espnFetchScoreboard(date?: string): Promise<ScoreboardGame[]> {
   const params = date ? `?dates=${encodeURIComponent(date)}` : '';
@@ -177,7 +183,7 @@ export async function espnFetchScoreboard(date?: string): Promise<ScoreboardGame
       awayTeamLogo: away?.team?.logo || '',
       awayScore: status !== 'scheduled' ? parseInt(away?.score || '0', 10) : null,
       awayRecord: away?.records?.[0]?.summary || '-',
-      quarter: status === 'live' ? `Q${statusObj?.period || 0}` : null,
+      quarter: status === 'live' ? formatPeriodLabel(statusObj?.period) : null,
       clock: status === 'live' ? statusObj?.displayClock || '' : null,
       venue: comp?.venue?.fullName || '',
       broadcast: comp?.broadcasts?.[0]?.names?.join(', ') || null,
@@ -301,7 +307,7 @@ export async function espnFetchGameDetail(gameId: string): Promise<GameDetail | 
       (Array.isArray(away.record) ? away.record.find((r: any) => r.type === 'total')?.summary : away.record) ||
       away.records?.[0]?.summary ||
       '-',
-    quarter: status === 'live' ? `Q${statusObj?.period || 0}` : null,
+    quarter: status === 'live' ? formatPeriodLabel(statusObj?.period) : null,
     clock: status === 'live' ? statusObj?.displayClock || '' : null,
     venue: comp.venue?.fullName || '',
     broadcast: comp.broadcasts?.[0]?.names?.join(', ') || null,
@@ -395,7 +401,10 @@ export async function espnFetchGameDetail(gameId: string): Promise<GameDetail | 
             blocks: parseInt(getIdx('BLK'), 10) || 0,
             turnovers: parseInt(getIdx('TO'), 10) || 0,
             personalFouls: parseInt(getIdx('PF'), 10) || 0,
-            plusMinus: parseInt(getIdx('+/-'), 10) || null,
+            plusMinus: (() => {
+              const parsed = parseInt(getIdx('+/-'), 10);
+              return Number.isNaN(parsed) ? null : parsed;
+            })(),
             fieldGoalsMade: parseInt((getIdx('FG') || '0-0').split('-')[0], 10) || 0,
             fieldGoalsAttempted: parseInt((getIdx('FG') || '0-0').split('-')[1], 10) || 0,
             threePointMade: parseInt((getIdx('3PT') || '0-0').split('-')[0], 10) || 0,
@@ -522,6 +531,9 @@ export async function espnFetchStandings(conference?: 'east' | 'west'): Promise<
         pct: Number(getStat('winPercent')) || 0,
         gamesBehind: String(getDisplay('gamesBehind')),
         streak: String(getDisplay('streak')),
+        last10: String(getDisplay('Last Ten Games')),
+        homeRecord: String(getDisplay('Home')),
+        awayRecord: String(getDisplay('Road')),
         seed: idx + 1,
       };
     });
@@ -558,17 +570,69 @@ export async function espnFetchTeamRoster(teamId: string): Promise<RosterPlayer[
   }));
 }
 
+export async function espnFetchPlayerSeasonStats(playerId: string) {
+  const data = await espnFetchJson<{
+    statistics?: {
+      names?: string[];
+      splits?: Array<{ displayName?: string; stats?: string[] }>;
+    };
+  }>(
+    `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/${playerId}/overview`,
+    1800,
+  );
+
+  const names = data?.statistics?.names;
+  const split =
+    data?.statistics?.splits?.find((s) => s.displayName?.toLowerCase().includes('regular')) ||
+    data?.statistics?.splits?.[0];
+  if (!names || !split?.stats?.length) return null;
+
+  const getVal = (key: string): number => {
+    const idx = names.indexOf(key);
+    if (idx < 0) return 0;
+    const n = parseFloat(split.stats![idx]);
+    return Number.isNaN(n) ? 0 : n;
+  };
+
+  const gamesPlayed = Math.round(getVal('gamesPlayed'));
+  if (gamesPlayed <= 0) return null;
+
+  const now = new Date();
+  const startYear = now.getMonth() + 1 >= 10 ? now.getFullYear() : now.getFullYear() - 1;
+  const season = `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+
+  return {
+    season,
+    gamesPlayed,
+    mpg: getVal('avgMinutes'),
+    ppg: getVal('avgPoints'),
+    rpg: getVal('avgRebounds'),
+    apg: getVal('avgAssists'),
+    spg: getVal('avgSteals'),
+    bpg: getVal('avgBlocks'),
+    fgPct: getVal('fieldGoalPct') / 100,
+    threePct: getVal('threePointPct') / 100,
+    ftPct: getVal('freeThrowPct') / 100,
+  };
+}
+
 // ── Player Details & Search ──
-export async function espnFetchPlayerDetail(playerId: string): Promise<PlayerDetail | null> {
+export async function espnFetchPlayerDetail(
+  playerId: string,
+  includeStats = true,
+): Promise<PlayerDetail | null> {
   if (!/^\d+$/.test(playerId)) {
     const query = decodeURIComponent(playerId).replace(/[-_]+/g, ' ').trim();
     return espnSearchPlayer(query);
   }
 
-  const a = await espnFetchJson<any>(
-    `https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/${playerId}`,
-    3600,
-  );
+  const [a, seasonStats] = await Promise.all([
+    espnFetchJson<any>(
+      `https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/${playerId}`,
+      3600,
+    ),
+    includeStats ? espnFetchPlayerSeasonStats(playerId) : Promise.resolve(null),
+  ]);
   if (!a) return null;
 
   let espnTeamId = 'free-agent';
@@ -595,26 +659,44 @@ export async function espnFetchPlayerDetail(playerId: string): Promise<PlayerDet
     teamId: teamSlug,
     teamName: teamMapping?.name || 'Free Agent',
     teamAbbr: teamMapping?.espnAbbr || '-',
-    teamLogo: `https://a.espncdn.com/i/teamlogos/nba/500/${(teamMapping?.espnAbbr || teamSlug).toLowerCase()}.png`,
+    teamLogo: teamMapping
+      ? `https://a.espncdn.com/i/teamlogos/nba/500/${teamMapping.espnAbbr.toLowerCase()}.png`
+      : '',
+    seasonStats,
   };
 }
 
-export async function espnSearchPlayer(query: string): Promise<PlayerDetail | null> {
+export async function espnSearchPlayers(query: string, limit = 6): Promise<PlayerDetail[]> {
   const search = async (q: string) => {
     const data = await espnFetchJson<{ items?: any[] }>(
       `https://site.api.espn.com/apis/common/v3/search?region=us&lang=en&query=${encodeURIComponent(q)}&limit=25&type=player`,
       300,
     );
-    return (data?.items || []).find((a) => String(a.uid || '').includes('s:40')) || null;
+    return (data?.items || []).filter((a) => String(a.uid || '').includes('s:40'));
   };
 
-  let target = await search(query);
-  if (!target && !query.toLowerCase().includes('nba')) {
-    target = await search(`${query} nba`);
+  let targets = await search(query);
+  if (targets.length === 0 && !query.toLowerCase().includes('nba')) {
+    targets = await search(`${query} nba`);
   }
-  const match = String(target?.uid || '').match(/~a:(\d+)/);
-  if (!match) return null;
-  return espnFetchPlayerDetail(match[1]);
+
+  const ids: string[] = [];
+  for (const t of targets) {
+    const match = String(t?.uid || '').match(/~a:(\d+)/);
+    if (match && !ids.includes(match[1])) {
+      ids.push(match[1]);
+    }
+    if (ids.length >= limit) break;
+  }
+
+  if (ids.length === 0) return [];
+  const players = await Promise.all(ids.map((id) => espnFetchPlayerDetail(id, false)));
+  return players.filter((p): p is PlayerDetail => p !== null);
+}
+
+export async function espnSearchPlayer(query: string): Promise<PlayerDetail | null> {
+  const list = await espnSearchPlayers(query, 1);
+  return list[0] ?? null;
 }
 
 // ── News ──

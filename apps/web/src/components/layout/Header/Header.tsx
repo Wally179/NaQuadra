@@ -43,45 +43,99 @@ export function Header() {
 
         {/* Desktop Nav */}
         <nav className={styles.nav} aria-label="Navegação principal">
-          <Link href="/" className={`${styles.navLink} ${pathname === '/' ? styles.navLinkActive : ''}`}>Início</Link>
-          <Link href="/games" className={`${styles.navLink} ${pathname.startsWith('/games') ? styles.navLinkActive : ''}`}>Jogos</Link>
-          <Link href="/standings" className={`${styles.navLink} ${pathname === '/standings' ? styles.navLinkActive : ''}`}>Classificação</Link>
-          <Link href="/teams" className={`${styles.navLink} ${pathname === '/teams' ? styles.navLinkActive : ''}`}>Times</Link>
-          <Link href="/news" className={`${styles.navLink} ${pathname === '/news' ? styles.navLinkActive : ''}`}>Notícias</Link>
-          <Link href="/glossary" className={`${styles.navLink} ${pathname === '/glossary' ? styles.navLinkActive : ''}`}>Glossário</Link>
-          <Link href="/about" className={`${styles.navLink} ${pathname === '/about' ? styles.navLinkActive : ''}`}>Sobre</Link>
+          <Link
+            href="/"
+            className={`${styles.navLink} ${pathname === '/' ? styles.navLinkActive : ''}`}
+            aria-current={pathname === '/' ? 'page' : undefined}
+          >
+            Início
+          </Link>
+          <Link
+            href="/games"
+            className={`${styles.navLink} ${pathname.startsWith('/games') ? styles.navLinkActive : ''}`}
+            aria-current={pathname.startsWith('/games') ? 'page' : undefined}
+          >
+            Jogos
+          </Link>
+          <Link
+            href="/standings"
+            className={`${styles.navLink} ${pathname.startsWith('/standings') ? styles.navLinkActive : ''}`}
+            aria-current={pathname.startsWith('/standings') ? 'page' : undefined}
+          >
+            Classificação
+          </Link>
+          <Link
+            href="/teams"
+            className={`${styles.navLink} ${pathname.startsWith('/teams') ? styles.navLinkActive : ''}`}
+            aria-current={pathname.startsWith('/teams') ? 'page' : undefined}
+          >
+            Times
+          </Link>
+          <Link
+            href="/news"
+            className={`${styles.navLink} ${pathname.startsWith('/news') ? styles.navLinkActive : ''}`}
+            aria-current={pathname.startsWith('/news') ? 'page' : undefined}
+          >
+            Notícias
+          </Link>
+          <Link
+            href="/glossary"
+            className={`${styles.navLink} ${pathname.startsWith('/glossary') ? styles.navLinkActive : ''}`}
+            aria-current={pathname.startsWith('/glossary') ? 'page' : undefined}
+          >
+            Glossário
+          </Link>
+          <Link
+            href="/about"
+            className={`${styles.navLink} ${pathname.startsWith('/about') ? styles.navLinkActive : ''}`}
+            aria-current={pathname.startsWith('/about') ? 'page' : undefined}
+          >
+            Sobre
+          </Link>
         </nav>
 
         {/* Actions */}
         <div className={styles.actions}>
           {searchOpen ? (
-            <form onSubmit={handleSearch} className={styles.searchForm}>
-              <input 
-                type="text" 
+            <form onSubmit={handleSearch} className={styles.searchForm} role="search">
+              <input
+                type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Buscar jogador, time ou notícia..."
+                aria-label="Buscar no Na Quadra"
                 className={styles.searchInput}
                 autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setQuery('');
+                    setSearchOpen(false);
+                  }
+                }}
                 onBlur={() => !query && setSearchOpen(false)}
               />
             </form>
           ) : (
-            <button className={styles.iconButton} onClick={() => setSearchOpen(true)} type="button" aria-label="Buscar">
+            <button
+              className={styles.iconButton}
+              onClick={() => setSearchOpen(true)}
+              type="button"
+              aria-label="Abrir busca"
+            >
               <Search size={20} />
             </button>
           )}
 
-          {mounted && (
+          {mounted ? (
             isAuthenticated ? (
               <UserMenu />
             ) : (
-              <Link href="/login" style={{ textDecoration: 'none' }}>
-                <button className={styles.loginButton} type="button">
-                  Entrar
-                </button>
+              <Link href="/login" className={styles.loginButton}>
+                Entrar
               </Link>
             )
+          ) : (
+            <span className={styles.authPlaceholder} aria-hidden="true" />
           )}
         </div>
       </div>

@@ -10,6 +10,45 @@ interface UserPrefsForScoring {
   favoritePlayerIds?: string[];
 }
 
+const TEAM_KEYWORDS: Record<string, string[]> = {
+  atl: ['hawks', 'atlanta'],
+  bos: ['celtics', 'boston'],
+  bkn: ['nets', 'brooklyn'],
+  cha: ['hornets', 'charlotte'],
+  chi: ['bulls', 'chicago'],
+  cle: ['cavaliers', 'cavs', 'cleveland'],
+  dal: ['mavericks', 'mavs', 'dallas'],
+  den: ['nuggets', 'denver'],
+  det: ['pistons', 'detroit'],
+  gsw: ['warriors', 'golden state'],
+  hou: ['rockets', 'houston'],
+  ind: ['pacers', 'indiana'],
+  lac: ['clippers'],
+  lal: ['lakers'],
+  mem: ['grizzlies', 'memphis'],
+  mia: ['heat', 'miami'],
+  mil: ['bucks', 'milwaukee'],
+  min: ['timberwolves', 'wolves', 'minnesota'],
+  nop: ['pelicans', 'new orleans'],
+  nyk: ['knicks', 'new york'],
+  okc: ['thunder', 'oklahoma'],
+  orl: ['magic', 'orlando'],
+  phi: ['76ers', 'sixers', 'philadelphia'],
+  phx: ['suns', 'phoenix'],
+  por: ['blazers', 'trail blazers', 'portland'],
+  sac: ['kings', 'sacramento'],
+  sas: ['spurs', 'san antonio'],
+  tor: ['raptors', 'toronto'],
+  uta: ['jazz', 'utah'],
+  wsh: ['wizards', 'washington'],
+};
+
+function matchesTeamText(text: string, slug: string): boolean {
+  const keywords = TEAM_KEYWORDS[slug];
+  if (!keywords) return false;
+  return keywords.some((kw) => new RegExp(`\\b${kw}\\b`, 'i').test(text));
+}
+
 @Injectable()
 export class PersonalizationService {
   private readonly logger = new Logger(PersonalizationService.name);
@@ -27,7 +66,7 @@ export class PersonalizationService {
     if (favoriteTeam && article.relatedTeams?.includes(favoriteTeam)) {
       score += 100;
     }
-    
+
     let hasFollowedTeam = false;
     for (const team of followedTeams) {
       if (article.relatedTeams?.includes(team)) {
@@ -47,14 +86,15 @@ export class PersonalizationService {
     }
     if (hasFavoritePlayer) score += 75;
 
-    // Textual heuristics if related tags are missing
-    const textToSearch = `${article.title} ${article.summary || ''} ${article.content || ''}`.toLowerCase();
-    
-    // Fallback search for favorite team name or abbr
-    if (favoriteTeam && score < 100) {
-      if (textToSearch.includes(favoriteTeam)) {
-         score += 60;
-      }
+    // Textual heuristics using full team names/cities with word boundaries
+    const textToSearch = `${article.title} ${article.summary || ''} ${article.content || ''}`;
+
+    if (favoriteTeam && score < 100 && matchesTeamText(textToSearch, favoriteTeam)) {
+      score += 60;
+    }
+
+    if (!hasFollowedTeam && followedTeams.some((team) => matchesTeamText(textToSearch, team))) {
+      score += 35;
     }
 
     return score;

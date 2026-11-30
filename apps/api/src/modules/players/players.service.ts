@@ -26,10 +26,7 @@ export class PlayersService {
   }
 
   async findByQuery(query: string) {
-    const player = await this.espnService.searchPlayer(query);
-    if (!player) return null;
-    // ESPN service already returns enriched data
-    return player;
+    return this.espnService.searchPlayers(query, 6);
   }
 }
 

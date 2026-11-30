@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuthStore } from '@/lib/stores/auth-store';
@@ -8,29 +8,37 @@ import { useToastStore } from '@/lib/stores/toast-store';
 import { authFetch } from '@/lib/api-auth';
 import { Loader2 } from 'lucide-react';
 import styles from './page.module.css';
-import type { RegisterRequest, LoginRequest, AuthTokens } from '@naquadra/types';
+import type { LoginRequest, AuthTokens } from '@naquadra/types';
 
 type AuthTab = 'login' | 'register';
 
-export default function LoginPage() {
+function getSafeReturnUrl(raw: string | null): string {
+  if (!raw) return '/';
+  // Prevent Open Redirect: only allow relative internal paths starting with single '/'
+  if (/^\/(?!\/)/.test(raw)) return raw;
+  return '/';
+}
+
+function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const returnUrl = searchParams.get('returnUrl') || '/';
-  
+  const returnUrl = getSafeReturnUrl(searchParams.get('returnUrl'));
+
   const { setTokens, isAuthenticated } = useAuthStore();
   const { addToast } = useToastStore();
 
   const [tab, setTab] = useState<AuthTab>('login');
   const [isLoading, setIsLoading] = useState(false);
-  
+  const isRegisteringRef = useRef(false);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
 
-  // Redireciona se já estiver logado
+  // Redirect if already logged in (but don't hijack fresh registration -> /onboarding)
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !isRegisteringRef.current) {
       router.push(returnUrl);
     }
   }, [isAuthenticated, router, returnUrl]);
@@ -52,12 +60,12 @@ export default function LoginPage() {
       const payload: LoginRequest = { email, password };
       const res = await authFetch<{ data: AuthTokens }>('/auth/login', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
-      
+
       setTokens(res.data.accessToken, res.data.refreshToken);
       addToast({ type: 'success', title: 'Login realizado com sucesso!' });
-      
+
       router.push(returnUrl);
     } catch (error) {
       addToast({ type: 'error', title: 'Falha no login', message: (error as Error).message });
@@ -65,19 +73,19 @@ export default function LoginPage() {
   };
 
   const handleRegister = async () => {
+    isRegisteringRef.current = true;
     try {
       const payload = { name, email, password };
       const res = await authFetch<{ data: AuthTokens }>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
-      
+
       setTokens(res.data.accessToken, res.data.refreshToken);
       addToast({ type: 'success', title: 'Conta criada com sucesso!' });
-      
-      // Redirecionar para onboarding (a página pode pular)
       router.push('/onboarding');
     } catch (error) {
+      isRegisteringRef.current = false;
       addToast({ type: 'error', title: 'Erro ao criar conta', message: (error as Error).message });
     }
   };
@@ -205,5 +213,13 @@ export default function LoginPage() {
         </form>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className={styles.page} />}>
+      <LoginFormContent />
+    </Suspense>
   );
 }

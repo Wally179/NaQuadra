@@ -20,6 +20,9 @@ export function NewsFeed({ initialArticles }: NewsFeedProps) {
   const [activeTab, setActiveTab] = useState<string>('all');
   const filtered = useMemo(() => {
     if (activeTab === 'all') return initialArticles;
+    if (activeTab === 'highlight') {
+      return initialArticles.filter((a) => a.category === 'highlight' || a.category === 'feature');
+    }
     return initialArticles.filter((a) => a.category === activeTab);
   }, [activeTab, initialArticles]);
 

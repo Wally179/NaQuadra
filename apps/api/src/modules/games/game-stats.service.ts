@@ -28,15 +28,21 @@ export class GameStatsService {
 
   constructor(private readonly espnService: EspnService) {}
 
+  private isCompletedSummary(summary: Record<string, unknown>): boolean {
+    const header = summary.header as any;
+    return Boolean(header?.competitions?.[0]?.status?.type?.completed);
+  }
+
   // ── Team Stats comparison ──
-  async getTeamStats(eventId: string, isLive: boolean): Promise<GameTeamStatsComparison | null> {
+  async getTeamStats(eventId: string, isLive?: boolean): Promise<GameTeamStatsComparison | null> {
     const cacheKey = `game:${eventId}:teamStats`;
-    const ttl = isLive ? 15_000 : 24 * 60 * 60 * 1000; // 15s live, 24h final
     const cached = this.getFromCache<GameTeamStatsComparison>(cacheKey);
     if (cached) return cached;
 
     const summary = await this.espnService.getEventSummary(eventId);
     if (!summary) return null;
+    const liveOrOpen = isLive ?? !this.isCompletedSummary(summary);
+    const ttl = liveOrOpen ? 15_000 : 24 * 60 * 60 * 1000;
 
     try {
       const boxscore = summary.boxscore as any;
@@ -93,14 +99,15 @@ export class GameStatsService {
   }
 
   // ── Box score (player stats) ──
-  async getPlayerStats(eventId: string, isLive: boolean): Promise<GamePlayerStatsGroup | null> {
+  async getPlayerStats(eventId: string, isLive?: boolean): Promise<GamePlayerStatsGroup | null> {
     const cacheKey = `game:${eventId}:playerStats`;
-    const ttl = isLive ? 15_000 : 24 * 60 * 60 * 1000;
     const cached = this.getFromCache<GamePlayerStatsGroup>(cacheKey);
     if (cached) return cached;
 
     const summary = await this.espnService.getEventSummary(eventId);
     if (!summary) return null;
+    const liveOrOpen = isLive ?? !this.isCompletedSummary(summary);
+    const ttl = liveOrOpen ? 15_000 : 24 * 60 * 60 * 1000;
 
     try {
       const boxscore = summary.boxscore as any;
@@ -140,7 +147,10 @@ export class GameStatsService {
               blocks: parseInt(getIdx('BLK'), 10) || 0,
               turnovers: parseInt(getIdx('TO'), 10) || 0,
               personalFouls: parseInt(getIdx('PF'), 10) || 0,
-              plusMinus: parseInt(getIdx('+/-'), 10) || null,
+              plusMinus: (() => {
+                const parsed = parseInt(getIdx('+/-'), 10);
+                return Number.isNaN(parsed) ? null : parsed;
+              })(),
               fieldGoalsMade: parseInt((getIdx('FG') || '0-0').split('-')[0], 10) || 0,
               fieldGoalsAttempted: parseInt((getIdx('FG') || '0-0').split('-')[1], 10) || 0,
               threePointMade: parseInt((getIdx('3PT') || '0-0').split('-')[0], 10) || 0,

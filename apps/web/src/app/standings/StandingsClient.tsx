@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, memo } from 'react';
+import { useState, useRef, memo } from 'react';
 import type { StandingsEntry } from '@naquadra/types';
 import Link from 'next/link';
 import { getTeam } from '@/data/teams';
@@ -18,11 +18,26 @@ interface StandingsClientProps {
 
 export function StandingsClient({ eastStandings, westStandings, isLive }: StandingsClientProps) {
   const [conference, setConference] = useState<ConferenceTab>('east');
+  const eastTabRef = useRef<HTMLButtonElement>(null);
+  const westTabRef = useRef<HTMLButtonElement>(null);
+
   const standings = conference === 'east' ? eastStandings : westStandings;
 
-  const hasLast10 = standings.some(e => e.last10 && e.last10 !== '-');
-  const hasHomeRecord = standings.some(e => e.homeRecord && e.homeRecord !== '-');
-  const hasAwayRecord = standings.some(e => e.awayRecord && e.awayRecord !== '-');
+  const hasLast10 = standings.some((e) => e.last10 && e.last10 !== '-');
+  const hasHomeRecord = standings.some((e) => e.homeRecord && e.homeRecord !== '-');
+  const hasAwayRecord = standings.some((e) => e.awayRecord && e.awayRecord !== '-');
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      let next: ConferenceTab;
+      if (e.key === 'Home') next = 'east';
+      else if (e.key === 'End') next = 'west';
+      else next = conference === 'east' ? 'west' : 'east';
+      setConference(next);
+      (next === 'east' ? eastTabRef : westTabRef).current?.focus();
+    }
+  };
 
   return (
     <>
@@ -30,13 +45,20 @@ export function StandingsClient({ eastStandings, westStandings, isLive }: Standi
         <h1 className={styles.title}>Classificação</h1>
         <p className={styles.subtitle}>
           Classificação da NBA — Temporada {getCurrentNbaSeason()}
-          {isLive && <span className={styles.liveBadge}>● AO VIVO</span>}
+          {isLive && <span className={styles.liveBadge}>● ATUALIZADO</span>}
         </p>
       </div>
 
-      <div className={styles.tabs} role="tablist" aria-label="Conferências da NBA">
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label="Conferências da NBA"
+        onKeyDown={handleTabKeyDown}
+      >
         <button
+          ref={eastTabRef}
           id="tab-east"
+          type="button"
           aria-controls="panel-standings"
           className={`${styles.tab} ${conference === 'east' ? styles.tabActive : ''}`}
           onClick={() => setConference('east')}
@@ -47,7 +69,9 @@ export function StandingsClient({ eastStandings, westStandings, isLive }: Standi
           Conferência Leste
         </button>
         <button
+          ref={westTabRef}
           id="tab-west"
+          type="button"
           aria-controls="panel-standings"
           className={`${styles.tab} ${conference === 'west' ? styles.tabActive : ''}`}
           onClick={() => setConference('west')}
@@ -59,12 +83,11 @@ export function StandingsClient({ eastStandings, westStandings, isLive }: Standi
         </button>
       </div>
 
-      <div 
+      <div
         id="panel-standings"
         role="tabpanel"
         aria-labelledby={conference === 'east' ? 'tab-east' : 'tab-west'}
         className={styles.tableWrapper}
-        tabIndex={0}
       >
         <table className={styles.table}>
           <thead>
@@ -83,9 +106,9 @@ export function StandingsClient({ eastStandings, westStandings, isLive }: Standi
           </thead>
           <tbody>
             {standings.map((entry) => (
-              <StandingsRow 
-                key={entry.teamId} 
-                entry={entry} 
+              <StandingsRow
+                key={entry.teamId}
+                entry={entry}
                 hasLast10={hasLast10}
                 hasHomeRecord={hasHomeRecord}
                 hasAwayRecord={hasAwayRecord}
@@ -109,30 +132,35 @@ export function StandingsClient({ eastStandings, westStandings, isLive }: Standi
   );
 }
 
-const StandingsRow = memo(function StandingsRow({ 
-  entry, 
-  hasLast10, 
-  hasHomeRecord, 
-  hasAwayRecord 
-}: { 
+const StandingsRow = memo(function StandingsRow({
+  entry,
+  hasLast10,
+  hasHomeRecord,
+  hasAwayRecord,
+}: {
   entry: StandingsEntry;
   hasLast10: boolean;
   hasHomeRecord: boolean;
   hasAwayRecord: boolean;
 }) {
   const team = getTeam(entry.teamId);
-  const isStreakWin = entry.streak.startsWith('W');
+  const isStreakWin = /^[WV]/i.test(entry.streak || '');
+  const isStreakLoss = /^[LD]/i.test(entry.streak || '');
+  const streakClass = isStreakWin ? styles.streakW : isStreakLoss ? styles.streakL : '';
 
-  // Determine separation lines
   const isPlayoffCutoff = entry.seed === 6;
   const isPlayInCutoff = entry.seed === 10;
 
   const rowClass = [
     isPlayoffCutoff ? styles.playoffLine : '',
     isPlayInCutoff ? styles.playInLine : '',
-  ].filter(Boolean).join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
 
-  const rowStyle = team ? { '--row-team-color': team.colors.primary } as React.CSSProperties : {};
+  const rowStyle = team
+    ? ({ '--row-team-color': team.colors.primary } as React.CSSProperties)
+    : {};
 
   return (
     <tr className={rowClass} style={rowStyle}>
@@ -157,11 +185,11 @@ const StandingsRow = memo(function StandingsRow({
       </td>
       <td className={`${styles.numCol} ${styles.record}`}>{entry.wins}</td>
       <td className={`${styles.numCol} ${styles.record}`}>{entry.losses}</td>
-      <td className={`${styles.numCol} ${styles.pct}`}>{entry.pct.toFixed(3).replace('0.', '.')}</td>
-      <td className={styles.numCol}>{entry.gamesBehind}</td>
-      <td className={`${styles.numCol} ${isStreakWin ? styles.streakW : styles.streakL}`}>
-        {translateStreak(entry.streak)}
+      <td className={`${styles.numCol} ${styles.pct}`}>
+        {Number(entry.pct ?? 0).toFixed(3).replace(/^0\./, '.')}
       </td>
+      <td className={styles.numCol}>{entry.gamesBehind}</td>
+      <td className={`${styles.numCol} ${streakClass}`}>{translateStreak(entry.streak)}</td>
       {hasLast10 && <td className={styles.numCol}>{entry.last10}</td>}
       {hasHomeRecord && <td className={styles.numCol}>{entry.homeRecord}</td>}
       {hasAwayRecord && <td className={styles.numCol}>{entry.awayRecord}</td>}

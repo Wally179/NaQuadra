@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { useAuthStore } from '@/lib/stores/auth-store';
 import { authFetch } from '@/lib/api-auth';
 import { ArticleCard } from '@/components/features/news/ArticleCard/ArticleCard';
-import { NewsSectionSkeleton } from './NewsSectionSkeleton';
 import Link from 'next/link';
 import styles from '../page.module.css';
 import type { NormalizedArticle } from '@naquadra/types';
@@ -15,44 +14,47 @@ interface NewsSectionProps {
 
 export function NewsSectionClient({ initialArticles }: NewsSectionProps) {
   const { isAuthenticated, user } = useAuthStore();
+  const [mounted, setMounted] = useState(false);
   const [articles, setArticles] = useState<NormalizedArticle[]>(initialArticles);
-  const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     async function loadPersonalizedNews() {
       if (!isAuthenticated) {
         setArticles(initialArticles);
         return;
       }
-      
-      setIsLoading(true);
+
+      // Keep displaying SSR initialArticles while fetching personalized order in background
       try {
         const res = await authFetch<{ data: NormalizedArticle[] }>('/news/personalized');
-        if (res.data && res.data.length > 0) {
+        if (!cancelled && res.data && res.data.length > 0) {
           setArticles(res.data);
         }
-      } catch (error) {
-        console.error('Failed to load personalized news', error);
-      } finally {
-        setIsLoading(false);
+      } catch {
+        // Silently keep initialArticles on error
       }
     }
 
     loadPersonalizedNews();
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated, initialArticles]);
-
-  if (isLoading) {
-    return <NewsSectionSkeleton />;
-  }
 
   const featuredArticle = articles[0];
   const restArticles = articles.slice(1, 5);
+  const showPersonalizedTitle = mounted && isAuthenticated && Boolean(user?.favoriteTeamId);
 
   return (
     <section className={styles.newsSection}>
       <div className={styles.sectionHeader}>
         <h2 className={styles.sectionTitle}>
-          {isAuthenticated && user?.favoriteTeamId ? 'Notícias Para Você' : 'Últimas Notícias'}
+          {showPersonalizedTitle ? 'Notícias Para Você' : 'Últimas Notícias'}
         </h2>
         <Link href="/news" className={styles.sectionLink}>
           Ver todas →
@@ -60,9 +62,7 @@ export function NewsSectionClient({ initialArticles }: NewsSectionProps) {
       </div>
 
       <div className={styles.articlesGrid}>
-        {featuredArticle && (
-          <ArticleCard article={featuredArticle} featured />
-        )}
+        {featuredArticle && <ArticleCard article={featuredArticle} featured />}
         {restArticles.map((article) => (
           <ArticleCard key={article.id} article={article} />
         ))}

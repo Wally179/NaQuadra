@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import * as crypto from 'crypto';
 import { EspnService } from '../espn/espn.service';
 import type { NormalizedArticle } from '@naquadra/types';
 
@@ -234,10 +235,13 @@ export class AggregatedNewsService implements OnModuleInit {
     }
   }
 
+  private makeDeterministicSlug(url?: string, title?: string): string {
+    const seed = url || title || `${Date.now()}-${Math.random()}`;
+    return crypto.createHash('sha256').update(seed).digest('hex').slice(0, 16);
+  }
+
   private mapNewsApiArticleToArticle(raw: any): NormalizedArticle {
-    // Generate a safe, deterministic slug from the URL or title
-    const fallbackId = raw.title ? Buffer.from(raw.title).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 30) : Math.random().toString(36).substring(7);
-    const slug = raw.url ? Buffer.from(raw.url).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 30) : fallbackId;
+    const slug = this.makeDeterministicSlug(raw.url, raw.title);
 
     return {
       id: slug,
@@ -264,9 +268,7 @@ export class AggregatedNewsService implements OnModuleInit {
   }
 
   private mapGNewsArticleToArticle(raw: any): NormalizedArticle {
-    // Generate a safe, deterministic slug from the URL or title
-    const fallbackId = raw.title ? Buffer.from(raw.title).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 30) : Math.random().toString(36).substring(7);
-    const slug = raw.url ? Buffer.from(raw.url).toString('base64').replace(/[^a-zA-Z0-9]/g, '').substring(0, 30) : fallbackId;
+    const slug = this.makeDeterministicSlug(raw.url, raw.title);
 
     return {
       id: slug,

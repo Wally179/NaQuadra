@@ -105,6 +105,7 @@ export function ColdStartBanner({ disabled = false }: ColdStartBannerProps) {
             </div>
           </div>
           <button
+            type="button"
             className={styles.closeBtn}
             onClick={handleDismiss}
             aria-label="Fechar aviso"

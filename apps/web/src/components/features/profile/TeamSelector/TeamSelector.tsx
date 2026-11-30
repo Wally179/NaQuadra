@@ -7,7 +7,7 @@ import { getContrastYIQ } from '@/lib/colors';
 import styles from './TeamSelector.module.css';
 
 interface TeamSelectorProps {
-  value: string | string[]; // string for single, string[] for multiple
+  value: string | string[];
   onChange: (value: any) => void;
   multiple?: boolean;
 }
@@ -20,7 +20,7 @@ export function TeamSelector({ value, onChange, multiple = false }: TeamSelector
   const filteredTeams = teams.filter(
     (t) =>
       t.name.toLowerCase().includes(search.toLowerCase()) ||
-      t.abbreviation.toLowerCase().includes(search.toLowerCase())
+      t.abbreviation.toLowerCase().includes(search.toLowerCase()),
   );
 
   const isSelected = (teamId: string) => {
@@ -47,53 +47,67 @@ export function TeamSelector({ value, onChange, multiple = false }: TeamSelector
 
   return (
     <div className={styles.container}>
-      {/* Drawer Header / Selected Items Preview */}
-      <div 
-        className={styles.drawerHeader} 
+      <button
+        type="button"
+        className={styles.drawerHeader}
+        style={{ width: '100%', textAlign: 'left' }}
         onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={isOpen}
       >
         <div className={styles.selectedPreview}>
           {selectedTeams.length > 0 ? (
             <div className={styles.previewChips}>
-              {selectedTeams.map(t => (
-                <div key={t.id} className={styles.previewChip} style={{ backgroundColor: t.colors.primary, color: getContrastYIQ(t.colors.primary) }}>
+              {selectedTeams.map((t) => (
+                <div
+                  key={t.id}
+                  className={styles.previewChip}
+                  style={{ backgroundColor: t.colors.primary, color: getContrastYIQ(t.colors.primary) }}
+                >
                   <img src={t.logo} alt="" className={styles.previewLogo} />
                   <span>{t.abbreviation}</span>
                 </div>
               ))}
             </div>
           ) : (
-            <span className={styles.placeholder}>Selecione seu time...</span>
+            <span className={styles.placeholder}>
+              {multiple ? 'Selecione times...' : 'Selecione seu time...'}
+            </span>
           )}
         </div>
-        <button className={styles.toggleBtn}>
+        <span className={styles.toggleBtn} aria-hidden="true">
           {isOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-        </button>
-      </div>
+        </span>
+      </button>
 
-      {/* Expandable Content */}
       {isOpen && (
         <div className={styles.drawerContent}>
           <input
             type="text"
             placeholder="Buscar time..."
+            aria-label="Filtrar times da NBA"
             className={styles.search}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setIsOpen(false);
+            }}
           />
-          
+
           <div className={styles.grid}>
             {filteredTeams.map((team) => {
               const selected = isSelected(team.id);
+              const contrast = selected ? getContrastYIQ(team.colors.primary) : undefined;
               return (
-                <div
+                <button
                   key={team.id}
+                  type="button"
+                  aria-pressed={selected}
                   className={`${styles.teamCard} ${selected ? styles.selected : ''}`}
                   style={{
                     backgroundColor: selected ? team.colors.primary : undefined,
                     borderColor: selected ? team.colors.primary : 'transparent',
                     boxShadow: selected ? `0 0 10px ${team.colors.primary}40` : 'none',
-                    color: selected ? getContrastYIQ(team.colors.primary) : undefined,
+                    color: contrast,
                   }}
                   onClick={() => handleSelect(team.id)}
                 >
@@ -106,10 +120,10 @@ export function TeamSelector({ value, onChange, multiple = false }: TeamSelector
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={team.logo} alt={team.name} className={styles.logo} loading="lazy" />
                   </div>
-                  <span className={styles.name} style={{ color: selected ? getContrastYIQ(team.colors.primary) : undefined }}>
+                  <span className={styles.name} style={{ color: contrast }}>
                     {team.name}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>

@@ -61,7 +61,15 @@ export class GamesService {
 
   // ── Scoreboard legacy — flat NormalizedScore for homepage ScoreboardBar ──
   async getScoreboardLegacy(date?: string): Promise<NormalizedScore[]> {
-    return this.espnService.getScoreboard(date);
+    const cacheKey = `scoreboard:flat:${date || 'today'}`;
+    const cached = this.getFromCache<NormalizedScore[]>(cacheKey);
+    if (cached) return cached;
+
+    const scores = await this.espnService.getScoreboard(date);
+    const hasLive = scores.some((s) => s.status === 'live');
+    const ttl = hasLive ? 15_000 : 2 * 60 * 1000;
+    this.setCache(cacheKey, scores, ttl);
+    return scores;
   }
 
   // ── Single game detail ──

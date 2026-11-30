@@ -37,9 +37,12 @@
 }
 
 .playerCardContainer {
-  margin-top: 80px; /* Space for the overlapping headshot */
-  max-width: 500px;
+  margin-top: 64px; /* Space for the overlapping headshot */
+  max-width: 560px;
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 88px;
 }
 
 /* News Section */

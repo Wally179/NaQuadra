@@ -300,6 +300,7 @@
   }
   
   .content {
+    width: 100%;
     padding: var(--nq-space-5);
   }
 }

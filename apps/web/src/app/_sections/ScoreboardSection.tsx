@@ -1,18 +1,14 @@
 // ============================================================
 // Na Quadra — Scoreboard Section (Async Server Component)
-// Fetches scoreboard data independently and streams via Suspense.
-// When there are no upcoming games (offseason), it shows the
-// last game played + a commemorative champion card.
+// Fetches upcoming games in a single date-range request using
+// NBA schedule timezone (America/New_York) to avoid UTC skips.
 // ============================================================
 
 import { ScoreboardBar } from '@/components/features/scoreboard/ScoreboardBar/ScoreboardBar';
 import { fetchScoreboard, type ScoreboardGame } from '@/lib/api';
-import { addDays, subDays, format } from 'date-fns';
 import type { NormalizedGame } from '@naquadra/types';
 import type { ChampionInfo } from '@/components/features/scoreboard/ChampionCard/ChampionCard';
 
-// ── Current NBA Champion data ──
-// Updated after the NBA Finals conclude each season.
 const CURRENT_CHAMPION: ChampionInfo = {
   teamId: 'nyk',
   season: '2025-26',
@@ -20,7 +16,31 @@ const CURRENT_CHAMPION: ChampionInfo = {
   mvp: 'Jalen Brunson',
 };
 
-/** Map API scoreboard data to the NormalizedGame format */
+function getNbaTodayYmd(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}${m}${d}`;
+}
+
+function addDaysYmd(ymd: string, delta: number): string {
+  const y = parseInt(ymd.slice(0, 4), 10);
+  const m = parseInt(ymd.slice(4, 6), 10) - 1;
+  const d = parseInt(ymd.slice(6, 8), 10);
+  const dt = new Date(Date.UTC(y, m, d, 12, 0, 0));
+  dt.setUTCDate(dt.getUTCDate() + delta);
+  const ny = dt.getUTCFullYear();
+  const nm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const nd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${ny}${nm}${nd}`;
+}
+
 function mapToNormalizedGame(game: ScoreboardGame): NormalizedGame {
   return {
     externalId: game.externalId,
@@ -49,66 +69,32 @@ export async function ScoreboardSection() {
   let isOffseason = false;
 
   try {
-    const today = new Date();
+    const todayYmd = getNbaTodayYmd();
+    const weekAheadYmd = addDaysYmd(todayYmd, 7);
 
-    // OPTIMIZATION: Fetch multiple days in parallel (batches of 5) instead of sequentially.
-    // This is the #1 performance fix — was previously a sequential while-loop.
-    const daysToFetch = Array.from({ length: 15 }, (_, i) => i);
-    const batchSize = 5;
+    // Single range request replaces up to 15-45 sequential/batched requests
+    const upcoming = await fetchScoreboard(`${todayYmd}-${weekAheadYmd}`).catch(
+      () => [] as ScoreboardGame[],
+    );
 
-    for (let batchStart = 0; batchStart < daysToFetch.length && games.length < 6; batchStart += batchSize) {
-      const batch = daysToFetch.slice(batchStart, batchStart + batchSize);
-      const batchResults = await Promise.all(
-        batch.map((dayOffset) => {
-          const targetDate = addDays(today, dayOffset);
-          const dateStr = format(targetDate, 'yyyyMMdd');
-          return fetchScoreboard(dateStr).catch(() => [] as ScoreboardGame[]);
-        })
-      );
-
-      for (const apiGames of batchResults) {
-        if (apiGames && apiGames.length > 0) {
-          games.push(...apiGames.map(mapToNormalizedGame));
-        }
-        if (games.length >= 6) break;
-      }
-    }
-
-    if (games.length > 6) {
-      games = games.slice(0, 6);
-    }
-
-    // ── Offseason: no future games found ──
-    // Search backwards for the last game played (up to 30 days back)
-    if (games.length === 0) {
+    if (upcoming.length > 0) {
+      games = upcoming.map(mapToNormalizedGame).slice(0, 6);
+    } else {
+      // Offseason fallback: 1 single range request looking back 30 days
       isOffseason = true;
-      const pastDaysToFetch = Array.from({ length: 30 }, (_, i) => i + 1);
-
-      for (let batchStart = 0; batchStart < pastDaysToFetch.length && games.length === 0; batchStart += batchSize) {
-        const batch = pastDaysToFetch.slice(batchStart, batchStart + batchSize);
-        const batchResults = await Promise.all(
-          batch.map((dayOffset) => {
-            const targetDate = subDays(today, dayOffset);
-            const dateStr = format(targetDate, 'yyyyMMdd');
-            return fetchScoreboard(dateStr).catch(() => [] as ScoreboardGame[]);
-          })
-        );
-
-        for (const apiGames of batchResults) {
-          if (apiGames && apiGames.length > 0) {
-            // Get only the last game from the most recent day with games
-            const mapped = apiGames.map(mapToNormalizedGame);
-            // Sort by start time descending to get the latest
-            mapped.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
-            // Take just the first (most recent) game
-            games.push(mapped[0]);
-            break;
-          }
-        }
+      const monthAgoYmd = addDaysYmd(todayYmd, -30);
+      const yesterdayYmd = addDaysYmd(todayYmd, -1);
+      const past = await fetchScoreboard(`${monthAgoYmd}-${yesterdayYmd}`).catch(
+        () => [] as ScoreboardGame[],
+      );
+      if (past.length > 0) {
+        const mapped = past.map(mapToNormalizedGame);
+        mapped.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+        games = [mapped[0]];
       }
     }
   } catch {
-    // If error, games will remain empty
+    // Games remain empty on unexpected error
   }
 
   return (

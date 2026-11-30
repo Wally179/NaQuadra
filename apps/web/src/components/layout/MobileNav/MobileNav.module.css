@@ -1,5 +1,5 @@
 /* ============================================================
-   Na Quadra — MobileNav: Bottom Navigation Bar
+   Na Quadra — MobileNav: Bottom Navigation Bar + More Sheet
    ============================================================ */
 
 .mobileNav {
@@ -8,19 +8,21 @@
   left: 0;
   right: 0;
   z-index: 100;
-  height: var(--nq-mobile-nav-height);
-  background: rgba(10, 10, 12, 0.92);
+  min-height: var(--nq-mobile-nav-height);
+  background: rgba(10, 10, 12, 0.98);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--nq-border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-around;
-  padding: 0 var(--nq-space-2);
+  padding: 4px var(--nq-space-2) calc(4px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 768px) {
-  .mobileNav {
+  .mobileNav,
+  .backdrop,
+  .moreSheet {
     display: none;
   }
 }
@@ -29,10 +31,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: var(--nq-space-1) var(--nq-space-2);
+  justify-content: center;
+  gap: 3px;
+  padding: 6px var(--nq-space-2) 10px;
   color: var(--nq-text-tertiary);
   text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
   border-radius: var(--nq-radius-md);
   transition: color var(--nq-duration-fast) var(--nq-ease-default);
   -webkit-tap-highlight-color: transparent;
@@ -48,7 +54,9 @@
 .navItemActive::after {
   content: '';
   position: absolute;
-  bottom: 6px;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
   width: 4px;
   height: 4px;
   border-radius: 50%;
@@ -60,4 +68,55 @@
   font-size: var(--nq-text-2xs);
   font-weight: var(--nq-font-medium);
   letter-spacing: var(--nq-tracking-wide);
+  line-height: 1;
+}
+
+/* More menu backdrop & sheet */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.moreSheet {
+  position: fixed;
+  left: var(--nq-space-3);
+  right: var(--nq-space-3);
+  bottom: calc(var(--nq-mobile-nav-height) + var(--nq-space-3) + env(safe-area-inset-bottom, 0px));
+  z-index: 99;
+  background: var(--nq-bg-secondary);
+  border: 1px solid var(--nq-border-strong);
+  border-radius: var(--nq-radius-xl);
+  padding: var(--nq-space-3);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.moreGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--nq-space-2);
+}
+
+.moreItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: var(--nq-space-3) var(--nq-space-2);
+  border-radius: var(--nq-radius-lg);
+  color: var(--nq-text-secondary);
+  text-decoration: none;
+  font-size: var(--nq-text-xs);
+  font-weight: var(--nq-font-medium);
+  background: var(--nq-bg-tertiary);
+  transition: color var(--nq-duration-fast) var(--nq-ease-default), background var(--nq-duration-fast) var(--nq-ease-default);
+}
+
+.moreItem:hover,
+.moreItemActive {
+  color: var(--nq-brand-primary);
+  background: rgba(245, 166, 35, 0.12);
 }

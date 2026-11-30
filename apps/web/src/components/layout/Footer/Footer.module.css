@@ -1,6 +1,6 @@
 .footer {
   width: 100%;
-  padding: var(--nq-space-8) var(--nq-space-4);
+  padding: var(--nq-space-8) var(--nq-space-4) calc(var(--nq-mobile-nav-height) + var(--nq-space-8) + env(safe-area-inset-bottom, 0px));
   background-color: var(--nq-bg-primary);
   border-top: 1px solid var(--nq-border-subtle);
   margin-top: auto;

@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { Search, X, Loader2 } from 'lucide-react';
-import { fetchSearchPlayer, fetchPlayerDetail, PlayerDetail } from '@/lib/api';
+import { fetchSearchPlayers, fetchPlayerDetail, PlayerDetail } from '@/lib/api';
+import { PlayerHeadshot } from '@/components/features/players/PlayerHeadshot/PlayerHeadshot';
 import styles from './PlayerSearch.module.css';
 
 interface PlayerSearchProps {
@@ -17,8 +18,8 @@ export function PlayerSearch({ selectedIds, onChange }: PlayerSearchProps) {
   const [isSearching, setIsSearching] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const cacheRef = useRef<Map<string, PlayerDetail>>(new Map());
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
@@ -29,39 +30,57 @@ export function PlayerSearch({ selectedIds, onChange }: PlayerSearchProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Load details for selected chips
+  // Load details only for uncached selected IDs
   useEffect(() => {
+    let cancelled = false;
     async function loadSelected() {
-      const details = await Promise.all(
-        selectedIds.map(id => fetchPlayerDetail(id))
-      );
-      setSelectedPlayers(details.filter(Boolean) as PlayerDetail[]);
+      const missingIds = selectedIds.filter((id) => !cacheRef.current.has(id));
+      if (missingIds.length > 0) {
+        const fetched = await Promise.all(missingIds.map((id) => fetchPlayerDetail(id)));
+        fetched.forEach((p) => {
+          if (p) cacheRef.current.set(p.externalId, p);
+        });
+      }
+      if (!cancelled) {
+        const ordered = selectedIds
+          .map((id) => cacheRef.current.get(id))
+          .filter((p): p is PlayerDetail => Boolean(p));
+        setSelectedPlayers(ordered);
+      }
     }
     loadSelected();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedIds]);
 
-  // Real API search effect
+  // Multi-player API search with debounce and stale-response cancellation
   useEffect(() => {
-    if (!query.trim()) {
+    const trimmed = query.trim();
+    if (!trimmed) {
       setResults([]);
+      setIsSearching(false);
       return;
     }
 
+    let cancelled = false;
     setIsSearching(true);
     const timer = setTimeout(async () => {
-      const player = await fetchSearchPlayer(query);
-      if (player && !selectedIds.includes(player.externalId)) {
-        setResults([player]);
-      } else {
-        setResults([]);
-      }
+      const found = await fetchSearchPlayers(trimmed);
+      if (cancelled) return;
+      found.forEach((p) => cacheRef.current.set(p.externalId, p));
+      setResults(found.filter((p) => !selectedIds.includes(p.externalId)));
       setIsSearching(false);
-    }, 400);
+    }, 350);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query, selectedIds]);
 
   const handleSelect = (player: PlayerDetail) => {
+    cacheRef.current.set(player.externalId, player);
     if (!selectedIds.includes(player.externalId)) {
       onChange([...selectedIds, player.externalId]);
     }
@@ -70,20 +89,24 @@ export function PlayerSearch({ selectedIds, onChange }: PlayerSearchProps) {
   };
 
   const handleRemove = (id: string) => {
-    onChange(selectedIds.filter(pid => pid !== id));
+    onChange(selectedIds.filter((pid) => pid !== id));
   };
 
   return (
     <div className={styles.container} ref={wrapperRef}>
       <div className={styles.chips}>
-        {selectedPlayers.map(player => (
+        {selectedPlayers.map((player) => (
           <div key={player.externalId} className={styles.chip}>
             <div className={styles.chipAvatar}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={player.headshot} alt={player.name} onError={(e) => { e.currentTarget.src = 'https://a.espncdn.com/i/headshots/nba/players/full/fallback.png' }} />
+              <PlayerHeadshot src={player.headshot} name={player.name} width={28} height={28} />
             </div>
             <span className={styles.chipName}>{player.name}</span>
-            <button type="button" className={styles.chipRemove} onClick={() => handleRemove(player.externalId)}>
+            <button
+              type="button"
+              className={styles.chipRemove}
+              onClick={() => handleRemove(player.externalId)}
+              aria-label={`Remover ${player.name}`}
+            >
               <X size={14} />
             </button>
           </div>
@@ -91,35 +114,49 @@ export function PlayerSearch({ selectedIds, onChange }: PlayerSearchProps) {
       </div>
 
       <div className={styles.searchWrapper}>
-        <Search size={18} className={styles.searchIcon} />
+        <Search size={18} className={styles.searchIcon} aria-hidden="true" />
         <input
           type="text"
           className={styles.input}
           placeholder="Buscar jogador..."
+          aria-label="Buscar jogador favorito"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
             setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setIsOpen(false);
+          }}
         />
         {isSearching && <Loader2 size={18} className={styles.spinner} />}
       </div>
 
       {isOpen && query.trim() && (
-        <div className={styles.dropdown}>
+        <div className={styles.dropdown} role="listbox" aria-label="Jogadores encontrados">
           {results.length > 0 ? (
-            results.map(player => (
-              <div key={player.externalId} className={styles.resultItem} onClick={() => handleSelect(player)}>
+            results.map((player) => (
+              <button
+                key={player.externalId}
+                type="button"
+                role="option"
+                aria-selected={false}
+                className={styles.resultItem}
+                style={{ width: '100%', background: 'none', border: 'none', textAlign: 'left' }}
+                onClick={() => handleSelect(player)}
+              >
                 <div className={styles.resultAvatar}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={player.headshot} alt={player.name} onError={(e) => { e.currentTarget.src = 'https://a.espncdn.com/i/headshots/nba/players/full/fallback.png' }} />
+                  <PlayerHeadshot src={player.headshot} name={player.name} width={36} height={36} />
                 </div>
                 <div className={styles.resultInfo}>
                   <span className={styles.resultName}>{player.name}</span>
-                  <span className={styles.resultTeam}>{player.teamAbbr} - #{player.jersey}</span>
+                  <span className={styles.resultTeam}>
+                    {player.teamAbbr}
+                    {player.jersey && player.jersey !== '-' ? ` • #${player.jersey}` : ''}
+                  </span>
                 </div>
-              </div>
+              </button>
             ))
           ) : (
             <div className={styles.empty}>

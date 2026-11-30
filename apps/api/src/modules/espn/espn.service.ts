@@ -105,13 +105,28 @@ export interface NormalizedPlayer {
   country: string;
 }
 
+export interface PlayerSeasonStats {
+  season: string;
+  gamesPlayed: number;
+  mpg: number;
+  ppg: number;
+  rpg: number;
+  apg: number;
+  spg: number;
+  bpg: number;
+  fgPct: number;
+  threePct: number;
+  ftPct: number;
+}
+
 export interface EnrichedPlayerDetail extends NormalizedPlayer {
   teamId: string;
   teamName: string;
   teamAbbr: string;
   teamLogo: string;
-  draftInfo: string;
-  experience: number;
+  draftInfo: string | null;
+  experience: number | null;
+  seasonStats?: PlayerSeasonStats | null;
 }
 
 export interface NormalizedStandingsEntry {
@@ -125,6 +140,9 @@ export interface NormalizedStandingsEntry {
   pct: number;
   gamesBehind: string;
   streak: string;
+  last10: string;
+  homeRecord: string;
+  awayRecord: string;
   seed: number;
 }
 
@@ -155,8 +173,15 @@ function translateCountry(country: string): string {
     'Japan': 'Japão', 'South Sudan': 'Sudão do Sul',
     'Dominican Republic': 'República Dominicana',
     'Bahamas': 'Bahamas', 'Jamaica': 'Jamaica',
+    'Brazil': 'Brasil',
   };
   return map[country] || country;
+}
+
+function formatPeriodLabel(period?: number): string | null {
+  if (!period || period <= 0) return null;
+  if (period <= 4) return `Q${period}`;
+  return period === 5 ? 'OT' : `OT${period - 4}`;
 }
 
 @Injectable()
@@ -258,7 +283,7 @@ export class EspnService {
           awayTeamLogo: getTeamLogo(away.team || {}),
           awayScore: getScore(away),
           awayRecord: (Array.isArray(away.record) ? away.record.find((r: any) => r.type === 'total')?.summary : away.record) || away.records?.[0]?.summary || '-',
-          quarter: status === 'live' ? `Q${statusObj?.period || 0}` : null,
+          quarter: status === 'live' ? formatPeriodLabel(statusObj?.period) : null,
           clock: status === 'live' ? (statusObj?.displayClock || '') : null,
           venue: comp.venue?.fullName || null,
           broadcast: comp.broadcasts?.[0]?.names?.join(', ') || null,
@@ -305,6 +330,9 @@ export class EspnService {
             pct: getStat('winPercent'),
             gamesBehind: getStatDisplay('gamesBehind'),
             streak: getStatDisplay('streak'),
+            last10: getStatDisplay('Last Ten Games'),
+            homeRecord: getStatDisplay('Home'),
+            awayRecord: getStatDisplay('Road'),
             seed: index + 1,
           });
         });
@@ -393,6 +421,9 @@ export class EspnService {
       const draft = a.draft as { displayText?: string } | undefined;
       const experience = a.experience as { years?: number } | undefined;
 
+      // Fetch real season averages from ESPN overview endpoint in parallel-friendly helper
+      const seasonStats = await this.getPlayerSeasonStats(String(a.id));
+
       return {
         externalId: String(a.id),
         name: (a.fullName || a.displayName) as string,
@@ -406,12 +437,66 @@ export class EspnService {
         teamId: teamSlug,
         teamName: teamMapping?.name || 'Free Agent',
         teamAbbr: teamMapping?.espnAbbr || '-',
-        teamLogo: `https://a.espncdn.com/i/teamlogos/nba/500/${(teamMapping?.espnAbbr || teamSlug).toLowerCase()}.png`,
-        draftInfo: draft?.displayText || '-',
-        experience: experience?.years || 0,
+        teamLogo: teamMapping
+          ? `https://a.espncdn.com/i/teamlogos/nba/500/${teamMapping.espnAbbr.toLowerCase()}.png`
+          : '',
+        draftInfo: draft?.displayText || null,
+        experience: experience?.years ?? null,
+        seasonStats,
       };
     } catch (error) {
       this.logger.error(`Failed to fetch player ${playerId}`, (error as Error).message);
+      return null;
+    }
+  }
+
+  // ── Player Season Stats (from ESPN athlete overview) ──
+  async getPlayerSeasonStats(playerId: string): Promise<PlayerSeasonStats | null> {
+    const url = `https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/${playerId}/overview`;
+    try {
+      const res = await this.fetchWithTimeout(url, 6000);
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        statistics?: {
+          displayName?: string;
+          names?: string[];
+          splits?: Array<{ displayName?: string; stats?: string[] }>;
+        };
+      };
+      const names = data.statistics?.names;
+      const split =
+        data.statistics?.splits?.find((s) => s.displayName?.toLowerCase().includes('regular')) ||
+        data.statistics?.splits?.[0];
+      if (!names || !split?.stats?.length) return null;
+
+      const getVal = (key: string): number => {
+        const idx = names.indexOf(key);
+        if (idx < 0) return 0;
+        const n = parseFloat(split.stats![idx]);
+        return Number.isNaN(n) ? 0 : n;
+      };
+
+      const gamesPlayed = Math.round(getVal('gamesPlayed'));
+      if (gamesPlayed <= 0) return null;
+
+      const now = new Date();
+      const startYear = now.getMonth() + 1 >= 10 ? now.getFullYear() : now.getFullYear() - 1;
+      const seasonLabel = `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+
+      return {
+        season: seasonLabel,
+        gamesPlayed,
+        mpg: getVal('avgMinutes'),
+        ppg: getVal('avgPoints'),
+        rpg: getVal('avgRebounds'),
+        apg: getVal('avgAssists'),
+        spg: getVal('avgSteals'),
+        bpg: getVal('avgBlocks'),
+        fgPct: getVal('fieldGoalPct') / 100,
+        threePct: getVal('threePointPct') / 100,
+        ftPct: getVal('freeThrowPct') / 100,
+      };
+    } catch {
       return null;
     }
   }
@@ -468,41 +553,49 @@ export class EspnService {
     }
   }
 
-  // ── Search Player ──
-  async searchPlayer(query: string): Promise<EnrichedPlayerDetail | null> {
-    const performSearch = async (q: string) => {
+  // ── Search Players (multiple results) ──
+  async searchPlayers(query: string, limit = 6): Promise<EnrichedPlayerDetail[]> {
+    const performSearch = async (q: string): Promise<any[]> => {
       try {
         const url = `https://site.api.espn.com/apis/common/v3/search?region=us&lang=en&query=${encodeURIComponent(q)}&limit=25&type=player`;
         const res = await this.fetchWithTimeout(url);
-        if (!res.ok) return null;
+        if (!res.ok) return [];
         const data = (await res.json()) as { items?: any[] };
-        
-        // Match Priority: Basketball (s:40)
-        return (data.items || []).find((a: any) => a.uid?.includes('s:40')) || null;
+        return (data.items || []).filter((a: any) => a.uid?.includes('s:40'));
       } catch {
-        return null;
+        return [];
       }
     };
 
     try {
-      // First attempt
-      let targetAthlete = await performSearch(query);
-      
-      // Fallback attempt: if no b-baller found, try appending " nba"
-      if (!targetAthlete && !query.toLowerCase().includes('nba')) {
-        targetAthlete = await performSearch(`${query} nba`);
+      let athletes = await performSearch(query);
+      if (athletes.length === 0 && !query.toLowerCase().includes('nba')) {
+        athletes = await performSearch(`${query} nba`);
       }
 
-      if (!targetAthlete) return null;
+      const ids: string[] = [];
+      for (const athlete of athletes) {
+        const match = athlete.uid?.match(/~a:(\d+)/);
+        if (match && !ids.includes(match[1])) {
+          ids.push(match[1]);
+        }
+        if (ids.length >= limit) break;
+      }
 
-      const match = targetAthlete.uid?.match(/~a:(\d+)/);
-      if (!match) return null;
+      if (ids.length === 0) return [];
 
-      return this.getPlayerDetails(match[1]);
+      const details = await Promise.all(ids.map((id) => this.getPlayerDetails(id)));
+      return details.filter((p): p is EnrichedPlayerDetail => p !== null);
     } catch (error) {
       this.logger.error(`Search failed for ${query}`, (error as Error).message);
-      return null;
+      return [];
     }
+  }
+
+  // ── Search Player (single match helper) ──
+  async searchPlayer(query: string): Promise<EnrichedPlayerDetail | null> {
+    const results = await this.searchPlayers(query, 1);
+    return results[0] ?? null;
   }
 
   // ── Single News Article ──
@@ -590,7 +683,7 @@ export class EspnService {
       awayTeamLogo: away.team.logo,
       awayScore: status !== 'scheduled' ? parseInt(away.score || '0', 10) : null,
       awayRecord: away.records?.[0]?.summary || '-',
-      quarter: status === 'live' ? `Q${statusObj.period}` : null,
+      quarter: status === 'live' ? formatPeriodLabel(statusObj?.period) : null,
       clock: status === 'live' ? statusObj.displayClock : null,
       venue: comp.venue?.fullName ?? null,
       broadcast: comp.broadcasts?.[0]?.names?.join(', ') ?? null,

@@ -227,7 +227,7 @@
 }
 
 .conditionalBadge {
-  font-family: var(--nq-font-sans);
+  font-family: var(--nq-font-body);
   font-size: 9px;
   font-weight: var(--nq-font-bold);
   color: #fbbf24;

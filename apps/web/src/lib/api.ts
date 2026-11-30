@@ -21,7 +21,7 @@ import {
   espnFetchStandings,
   espnFetchTeamRoster,
   espnFetchPlayerDetail,
-  espnSearchPlayer,
+  espnSearchPlayers,
   espnFetchNews,
   espnFetchNewsArticle,
 } from './espn-fallback';
@@ -156,6 +156,9 @@ export interface StandingsTeam {
   pct: number;
   gamesBehind: string;
   streak: string;
+  last10?: string;
+  homeRecord?: string;
+  awayRecord?: string;
   seed: number;
 }
 
@@ -216,6 +219,20 @@ export async function fetchTeamRoster(teamId: string): Promise<RosterPlayer[]> {
 }
 
 // ── Player Details ──
+export interface PlayerSeasonStats {
+  season: string;
+  gamesPlayed: number;
+  mpg: number;
+  ppg: number;
+  rpg: number;
+  apg: number;
+  spg: number;
+  bpg: number;
+  fgPct: number;
+  threePct: number;
+  ftPct: number;
+}
+
 export interface PlayerDetail {
   externalId: string;
   name: string;
@@ -235,6 +252,7 @@ export interface PlayerDetail {
   teamName: string;
   teamAbbr: string;
   teamLogo: string;
+  seasonStats?: PlayerSeasonStats | null;
 }
 
 export async function fetchPlayerDetail(playerId: string, options?: FetchOptions) {
@@ -300,33 +318,43 @@ export async function fetchNewsArticle(
   return espnFetchNewsArticle(slug);
 }
 
-export async function fetchSearchPlayer(
+export async function fetchSearchPlayers(
   query: string,
   options?: FetchOptions,
-): Promise<PlayerDetail | null> {
+): Promise<PlayerDetail[]> {
   if (typeof window !== 'undefined') {
     try {
       const res = await fetch(`/api/players/search?q=${encodeURIComponent(query)}`, {
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return null;
-      const json = (await res.json()) as { data: PlayerDetail | null };
-      return json?.data ?? null;
+      if (!res.ok) return [];
+      const json = (await res.json()) as { data: PlayerDetail[] | PlayerDetail | null };
+      if (Array.isArray(json?.data)) return json.data;
+      return json?.data ? [json.data] : [];
     } catch {
-      return null;
+      return [];
     }
   }
 
   try {
-    const res = await apiFetch<{ data: PlayerDetail }>(
+    const res = await apiFetch<{ data: PlayerDetail[] | PlayerDetail | null }>(
       `/api/v1/players/search?q=${encodeURIComponent(query)}`,
       options,
     );
-    if (res?.data) return res.data;
+    if (Array.isArray(res?.data) && res.data.length > 0) return res.data;
+    if (res?.data && !Array.isArray(res.data)) return [res.data];
   } catch (error) {
     console.warn(`[API] Player search failed for ${query}, using ESPN fallback:`, error);
   }
-  return espnSearchPlayer(query);
+  return espnSearchPlayers(query);
+}
+
+export async function fetchSearchPlayer(
+  query: string,
+  options?: FetchOptions,
+): Promise<PlayerDetail | null> {
+  const results = await fetchSearchPlayers(query, options);
+  return results[0] ?? null;
 }
 
 // ── Games ──

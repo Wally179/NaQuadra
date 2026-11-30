@@ -94,8 +94,9 @@ export class AuthService {
         throw new UnauthorizedException('Refresh token inválido');
       }
 
-      // Verify the stored refresh token hash matches
-      const tokenValid = await bcrypt.compare(refreshToken, user.refreshTokenHash);
+      // Verify the stored refresh token hash matches (SHA-256 pre-hash avoids bcrypt 72-byte truncation)
+      const tokenDigest = crypto.createHash('sha256').update(refreshToken).digest('hex');
+      const tokenValid = await bcrypt.compare(tokenDigest, user.refreshTokenHash);
       if (!tokenValid) {
         // Possible token reuse — invalidate all tokens
         user.refreshTokenHash = null;
@@ -170,10 +171,13 @@ export class AuthService {
 
   // ── Forgot Password ──
   async requestPasswordReset(dto: ForgotPasswordDto) {
+    const uniformResponse = {
+      message: 'Se o e-mail existir, um link de recuperação foi enviado.',
+    };
     const user = await this.userRepo.findOne({ where: { email: dto.email } });
     if (!user) {
-      // Return success anyway to prevent email enumeration
-      return;
+      // Return identical response to prevent email enumeration
+      return uniformResponse;
     }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
@@ -186,9 +190,9 @@ export class AuthService {
 
     await this.userRepo.save(user);
 
-    // In a real app, send email here.
-    this.logger.log(`Password reset token for ${user.email}: ${resetToken}`);
-    return { message: 'Se o e-mail existir, um link de recuperação foi enviado.' };
+    // Note: never log plaintext reset tokens in server logs
+    this.logger.log(`Password reset requested for user ${user.id}`);
+    return uniformResponse;
   }
 
   // ── Reset Password ──
@@ -240,8 +244,9 @@ export class AuthService {
       }),
     ]);
 
-    // Store hashed refresh token (rotating refresh tokens)
-    const refreshHash = await bcrypt.hash(refreshToken, 10);
+    // Store SHA-256 + bcrypt hashed refresh token (avoids bcrypt's 72-byte JWT truncation)
+    const refreshDigest = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    const refreshHash = await bcrypt.hash(refreshDigest, 10);
     await this.userRepo.update(user.id, { refreshTokenHash: refreshHash });
 
     return { accessToken, refreshToken };

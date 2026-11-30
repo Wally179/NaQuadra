@@ -8,7 +8,7 @@ import styles from './page.module.css';
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: 'Classificação | Na Quadra',
+  title: 'Classificação',
   description: 'Classificação atualizada da temporada da NBA.',
 };
 
@@ -26,9 +26,9 @@ function mapToStandingsEntry(team: StandingsTeam): StandingsEntry {
     pct: team.pct,
     gamesBehind: team.gamesBehind,
     streak: team.streak,
-    last10: '-',
-    homeRecord: '-',
-    awayRecord: '-',
+    last10: team.last10 || '-',
+    homeRecord: team.homeRecord || '-',
+    awayRecord: team.awayRecord || '-',
     pointsFor: 0,
     pointsAgainst: 0,
     lastUpdated: new Date().toISOString(),

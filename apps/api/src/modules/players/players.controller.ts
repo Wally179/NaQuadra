@@ -17,13 +17,21 @@ export class PlayersController {
     return { data: roster };
   }
 
-  @Get(':playerId')
-  @ApiOperation({ summary: 'Detalhes ou Pesquisa de jogador' })
-  async getPlayer(@Param('playerId') playerId: string, @Query('q') q?: string) {
-    if (playerId === 'search' && q) {
-      const player = await this.playersService.findByQuery(q);
-      return { data: player };
+  @Get('search')
+  @ApiOperation({ summary: 'Pesquisar jogadores por nome' })
+  @ApiQuery({ name: 'q', required: true, description: 'Nome do jogador' })
+  async searchPlayers(@Query('q') q?: string) {
+    const trimmed = q?.trim();
+    if (!trimmed) {
+      return { data: [] };
     }
+    const players = await this.playersService.findByQuery(trimmed);
+    return { data: players };
+  }
+
+  @Get(':playerId')
+  @ApiOperation({ summary: 'Detalhes de jogador' })
+  async getPlayer(@Param('playerId') playerId: string) {
     const player = await this.playersService.findById(playerId);
     return { data: player };
   }

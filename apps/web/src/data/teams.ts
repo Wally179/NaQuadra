@@ -221,7 +221,7 @@ export const NBA_TEAMS: Record<string, TeamStaticData> = {
     conference: 'west',
     division: 'Northwest',
     colors: { primary: '#002B5C', secondary: '#00471B' },
-    logo: 'https://a.espncdn.com/i/teamlogos/nba/500/uta.png',
+    logo: 'https://a.espncdn.com/i/teamlogos/nba/500/utah.png',
   },
   // Pacific
   gsw: {

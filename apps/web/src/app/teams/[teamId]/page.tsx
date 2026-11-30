@@ -1,6 +1,9 @@
 import { Suspense } from 'react';
+import { notFound } from 'next/navigation';
 import { getTeam, getAllTeams } from '@/data/teams';
 import { fetchTeamRoster, fetchStandings, type RosterPlayer, type StandingsTeam } from '@/lib/api';
+import { translateStreak } from '@/lib/formatters';
+import { PlayerHeadshot } from '@/components/features/players/PlayerHeadshot/PlayerHeadshot';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import type { CSSProperties } from 'react';
@@ -20,7 +23,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const team = getTeam(teamId);
   if (!team) return { title: 'Time não encontrado' };
   return {
-    title: `NaQuadra — ${team.name}`,
+    title: team.name,
     description: `Tudo sobre o ${team.name}: elenco, estatísticas, notícias e história.`,
   };
 }
@@ -54,11 +57,11 @@ async function TeamDataSection({ teamId, teamAbbr }: { teamId: string; teamAbbr:
             <div className={styles.statLabel}>Derrotas</div>
           </div>
           <div className={styles.statCard}>
-            <div className={styles.statValue}>{standing.pct.toFixed(3).replace('0.', '.')}</div>
+            <div className={styles.statValue}>{Number(standing.pct ?? 0).toFixed(3).replace(/^0\./, '.')}</div>
             <div className={styles.statLabel} title="Aproveitamento">Aprov.</div>
           </div>
           <div className={styles.statCard}>
-            <div className={styles.statValue}>{standing.streak}</div>
+            <div className={styles.statValue}>{translateStreak(standing.streak)}</div>
             <div className={styles.statLabel}>Sequência</div>
           </div>
           <div className={styles.statCard}>
@@ -82,17 +85,16 @@ async function TeamDataSection({ teamId, teamAbbr }: { teamId: string; teamAbbr:
                 href={`/players/${player.externalId}`}
                 className={styles.playerCard}
               >
-                {player.headshot && (
-                  <img
-                    src={player.headshot}
-                    alt={player.name}
-                    className={styles.playerHeadshot}
-                    width={48}
-                    height={36}
-                    loading="lazy"
-                  />
+                <PlayerHeadshot
+                  src={player.headshot}
+                  name={player.name}
+                  className={styles.playerHeadshot}
+                  width={48}
+                  height={36}
+                />
+                {player.jersey && player.jersey !== '-' && (
+                  <span className={styles.playerNumber}>#{player.jersey}</span>
                 )}
-                <span className={styles.playerNumber}>#{player.jersey}</span>
                 <span className={styles.playerName}>{player.name}</span>
                 <span className={styles.playerPosition}>{player.position}</span>
               </Link>
@@ -145,14 +147,7 @@ export default async function TeamDetailPage({ params }: PageProps) {
   const team = getTeam(teamId);
 
   if (!team) {
-    return (
-      <div className={styles.notFound}>
-        <h1 className={styles.notFoundTitle}>Time não encontrado</h1>
-        <Link href="/teams" className={styles.backLink}>
-          ← Voltar para a lista de times
-        </Link>
-      </div>
-    );
+    notFound();
   }
 
   const teamCssVars = {

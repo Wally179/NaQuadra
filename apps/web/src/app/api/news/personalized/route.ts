@@ -19,6 +19,11 @@ export async function GET(req: NextRequest) {
       cache: 'no-store',
     });
 
+    // Preserve 401 so authFetch can trigger refresh token flow cleanly
+    if (res.status === 401) {
+      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    }
+
     if (res.ok) {
       const json = await res.json();
       if (Array.isArray(json?.data) && json.data.length > 0) {
@@ -26,7 +31,7 @@ export async function GET(req: NextRequest) {
       }
     }
   } catch {
-    // Fall through to ESPN news fallback
+    // Fall through to ESPN news fallback when backend is unreachable
   }
 
   const fallback = await espnFetchNews();

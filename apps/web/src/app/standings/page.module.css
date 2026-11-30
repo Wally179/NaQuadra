@@ -251,6 +251,7 @@
 }
 
 .legendDashed {
-  background: var(--nq-border-strong);
-  border-top: 1px dashed var(--nq-border-strong);
+  background: transparent;
+  height: 0;
+  border-top: 2px dashed var(--nq-border-strong);
 }

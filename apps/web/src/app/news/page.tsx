@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: 'Notícias | Na Quadra',
+  title: 'Notícias',
   description: 'Últimas notícias, análises e destaques da NBA.',
 };
 

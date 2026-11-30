@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useRef, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Camera, LogOut, Loader2, Save } from 'lucide-react';
 import { useAuthStore } from '@/lib/stores/auth-store';
 import { useToastStore } from '@/lib/stores/toast-store';
@@ -16,13 +16,24 @@ import { getAllTeams } from '@/data/teams';
 import { getContrastYIQ } from '@/lib/colors';
 import styles from './page.module.css';
 
-export default function ProfilePage() {
+function ProfileContent() {
   const { user, setUser, clearAuth } = useAuthStore();
   const { addToast } = useToastStore();
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const initialTabParam = searchParams.get('tab');
+  const resolvedTab: 'perfil' | 'nba' | 'notificacoes' =
+    initialTabParam === 'nba' || initialTabParam === 'notificacoes' ? initialTabParam : 'perfil';
 
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'perfil' | 'nba' | 'notificacoes'>('perfil');
+  const [activeTab, setActiveTab] = useState<'perfil' | 'nba' | 'notificacoes'>(resolvedTab);
+
+  useEffect(() => {
+    if (initialTabParam === 'nba' || initialTabParam === 'notificacoes' || initialTabParam === 'perfil') {
+      setActiveTab(initialTabParam);
+    }
+  }, [initialTabParam]);
 
   // Form states initialized with user data (or empty if not loaded yet)
   const [name, setName] = useState(user?.name || '');
@@ -192,7 +203,12 @@ export default function ProfilePage() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await authFetch('/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore network error on logout
+    }
     clearAuth();
     router.push('/');
     addToast({ type: 'info', title: 'Você saiu da conta' });
@@ -221,19 +237,25 @@ export default function ProfilePage() {
         <div className={styles.container}>
           <div className={styles.sidebar}>
             <div className={styles.profileCard}>
-              <div className={styles.avatarWrapper} onClick={() => fileInputRef.current?.click()}>
+              <button
+                type="button"
+                className={styles.avatarWrapper}
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Alterar foto de perfil"
+                style={{ background: 'none', border: 'none', padding: 0 }}
+              >
                 <div className={styles.avatar}>
                   {avatarBase64 ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={avatarBase64} alt="Avatar" />
                   ) : (
-                    <span className={styles.avatarFallback}>{name?.charAt(0)?.toUpperCase()}</span>
+                    <span className={styles.avatarFallback}>{name?.charAt(0)?.toUpperCase() || 'U'}</span>
                   )}
                 </div>
                 <div className={styles.avatarOverlay}>
                   <Camera size={20} />
                 </div>
-              </div>
+              </button>
               <input 
                 type="file" 
                 ref={fileInputRef} 
@@ -245,20 +267,23 @@ export default function ProfilePage() {
               <span className={styles.profileRole}>{user?.role === 'admin' ? 'Administrador' : 'Fã de Carteirinha'}</span>
             </div>
 
-            <nav className={styles.nav}>
-              <button 
+            <nav className={styles.nav} aria-label="Seções do perfil">
+              <button
+                type="button"
                 className={`${styles.navItem} ${activeTab === 'perfil' ? styles.activeTab : ''}`}
                 onClick={() => setActiveTab('perfil')}
               >
                 Dados da Conta
               </button>
-              <button 
+              <button
+                type="button"
                 className={`${styles.navItem} ${activeTab === 'nba' ? styles.activeTab : ''}`}
                 onClick={() => setActiveTab('nba')}
               >
                 Meu Universo NBA
               </button>
-              <button 
+              <button
+                type="button"
                 className={`${styles.navItem} ${activeTab === 'notificacoes' ? styles.activeTab : ''}`}
                 onClick={() => setActiveTab('notificacoes')}
               >
@@ -266,7 +291,7 @@ export default function ProfilePage() {
               </button>
             </nav>
 
-            <button className={styles.logoutBtn} onClick={handleLogout}>
+            <button type="button" className={styles.logoutBtn} onClick={handleLogout}>
               <LogOut size={18} /> Sair da conta
             </button>
           </div>
@@ -276,21 +301,22 @@ export default function ProfilePage() {
               <div className={styles.section}>
                 <h3 className={styles.sectionTitle}>Dados da Conta</h3>
                 <div className={styles.field}>
-                  <label className={styles.label}>E-mail</label>
-                  <input type="email" className={styles.input} value={user?.email || ''} disabled />
+                  <label htmlFor="profile-email" className={styles.label}>E-mail</label>
+                  <input id="profile-email" type="email" className={styles.input} value={user?.email || ''} disabled />
                   <span className={styles.helpText}>O e-mail não pode ser alterado.</span>
                 </div>
                 <div className={styles.field}>
-                  <label className={styles.label}>Nome de exibição</label>
-                  <input 
-                    type="text" 
-                    className={styles.input} 
-                    value={name} 
-                    onChange={e => setName(e.target.value)} 
+                  <label htmlFor="profile-name" className={styles.label}>Nome de exibição</label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    className={styles.input}
+                    value={name}
+                    onChange={e => setName(e.target.value)}
                   />
                 </div>
                 <div className={styles.actions}>
-                  <button className={styles.saveBtn} onClick={saveProfile} disabled={isLoading}>
+                  <button type="button" className={styles.saveBtn} onClick={saveProfile} disabled={isLoading}>
                     {isLoading ? <Loader2 size={18} className={styles.spinner} /> : <><Save size={18} /> Salvar Perfil</>}
                   </button>
                 </div>
@@ -379,5 +405,13 @@ export default function ProfilePage() {
         <PersonalizedPlayers />
       </div>
     </AuthGate>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<div className={styles.page} />}>
+      <ProfileContent />
+    </Suspense>
   );
 }

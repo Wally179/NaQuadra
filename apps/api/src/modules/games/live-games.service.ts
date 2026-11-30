@@ -20,14 +20,17 @@ export class LiveGamesService {
   constructor(private readonly espnService: EspnService) {}
 
   // ── Play-by-play feed ──
-  async getPlayByPlay(eventId: string, isLive: boolean): Promise<GamePlayByPlayEvent[]> {
+  async getPlayByPlay(eventId: string, isLive?: boolean): Promise<GamePlayByPlayEvent[]> {
     const cacheKey = `game:${eventId}:plays`;
-    const ttl = isLive ? 15_000 : 7 * 24 * 60 * 60 * 1000; // 15s live, 7d final
     const cached = this.getFromCache<GamePlayByPlayEvent[]>(cacheKey);
     if (cached) return cached;
 
     const summary = await this.espnService.getEventSummary(eventId);
     if (!summary) return [];
+
+    const completed = Boolean((summary.header as any)?.competitions?.[0]?.status?.type?.completed);
+    const liveOrOpen = isLive ?? !completed;
+    const ttl = liveOrOpen ? 15_000 : 24 * 60 * 60 * 1000; // 15s live/scheduled, 24h final
 
     try {
       const plays = summary.plays as any[] || [];

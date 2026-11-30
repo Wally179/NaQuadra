@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: '**.uol.com.br' },
       // Generic fallback: allow any https image
       // (required because NewsAPI/GNews return images from arbitrary domains)
-      { protocol: 'https', hostname: '*' },
+      { protocol: 'https', hostname: '**' },
     ],
   },
 };

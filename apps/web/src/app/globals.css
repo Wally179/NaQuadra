@@ -334,13 +334,13 @@ input, textarea, select {
   animation: fadeIn var(--nq-duration-enter) var(--nq-ease-out) forwards;
 }
 
-/* === MAIN CONTENT === */
-.nq-main {
-  padding-bottom: var(--nq-mobile-nav-height);
+/* === SPINNER === */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-@media (min-width: 768px) {
-  .nq-main {
-    padding-bottom: 0;
-  }
+/* === MAIN CONTENT === */
+.nq-main {
+  flex: 1;
 }

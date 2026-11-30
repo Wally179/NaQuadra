@@ -18,13 +18,16 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export function ArticleCard({ article, featured = false }: ArticleCardProps) {
   const categoryLabel = CATEGORY_LABELS[article.category] || article.category;
-  const isExternal = article.author.id === 'newsapi' || article.author.id === 'gnews';
-  const href = isExternal ? (article.link || article.sourceUrl || '#') : `/news/${article.slug}`;
+  const authorId = article.author?.id || 'espn';
+  const authorName = article.author?.name || 'ESPN Brasil';
+  const externalUrl = article.link || article.sourceUrl;
+  const isExternal = (authorId === 'newsapi' || authorId === 'gnews') && Boolean(externalUrl);
+  const href = isExternal ? externalUrl! : `/news/${article.slug}`;
   const target = isExternal ? '_blank' : undefined;
   const rel = isExternal ? 'noopener noreferrer' : undefined;
 
   return (
-    <Link href={href as string} target={target} rel={rel} style={{ textDecoration: 'none', display: 'contents' }}>
+    <Link href={href} target={target} rel={rel} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
       <article className={`${styles.card} ${featured ? styles.featured : ''}`}>
       {/* Image */}
       <div className={styles.imageWrapper}>
@@ -52,9 +55,11 @@ export function ArticleCard({ article, featured = false }: ArticleCardProps) {
       {/* Content */}
       <div className={styles.content}>
         <div className={styles.meta}>
-          <span>{formatRelativeTime(article.publishedAt)}</span>
+          <time dateTime={article.publishedAt} suppressHydrationWarning>
+            {formatRelativeTime(article.publishedAt)}
+          </time>
           <span className={styles.dot}>·</span>
-          <span>{article.readTimeMinutes} min de leitura</span>
+          <span>{article.readTimeMinutes || 2} min de leitura</span>
         </div>
 
         <h3 className={styles.title}>
@@ -67,7 +72,7 @@ export function ArticleCard({ article, featured = false }: ArticleCardProps) {
         )}
 
         <div className={styles.footer}>
-          <span className={styles.authorName}>{article.author.name}</span>
+          <span className={styles.authorName}>{authorName}</span>
         </div>
       </div>
     </article>

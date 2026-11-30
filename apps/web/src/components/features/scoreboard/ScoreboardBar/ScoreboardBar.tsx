@@ -5,6 +5,7 @@ import type { NormalizedGame } from '@naquadra/types';
 import Link from 'next/link';
 import { GameCard } from '../GameCard/GameCard';
 import { ChampionCard, type ChampionInfo } from '../ChampionCard/ChampionCard';
+import { getTeam } from '@/data/teams';
 import styles from './ScoreboardBar.module.css';
 
 interface ScoreboardBarProps {
@@ -21,12 +22,18 @@ export function ScoreboardBar({ games, isOffseason = false, champion }: Scoreboa
   const scrollLeft = useRef(0);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  if (games.length === 0 && !isOffseason) {
+  // Filter out games with unknown/TBD teams so we never render empty card slots or phantom dots
+  const validGames = games.filter((g) => Boolean(getTeam(g.homeTeamId) && getTeam(g.awayTeamId)));
+
+  if (validGames.length === 0 && !isOffseason) {
     return null;
   }
 
-  // Sort by start time since they are future games
-  const sorted = [...games].sort((a, b) => {
+  // Sort: live games first, then scheduled chronologically, then final
+  const statusOrder: Record<string, number> = { live: 0, scheduled: 1, final: 2 };
+  const sorted = [...validGames].sort((a, b) => {
+    const orderDiff = (statusOrder[a.status] ?? 1) - (statusOrder[b.status] ?? 1);
+    if (orderDiff !== 0) return orderDiff;
     return new Date(a.startTime).getTime() - new Date(b.startTime).getTime();
   });
 
@@ -47,14 +54,18 @@ export function ScoreboardBar({ games, isOffseason = false, champion }: Scoreboa
 
   const onMouseUp = () => {
     isDragging.current = false;
+    // Reset hasDragged after the click event loop so keyboard Enter is never blocked later
+    requestAnimationFrame(() => {
+      hasDragged.current = false;
+    });
   };
 
   const onMouseMove = (e: MouseEvent) => {
     if (!isDragging.current || !scrollRef.current) return;
-    
+
     const x = e.pageX - scrollRef.current.offsetLeft;
     const walk = (x - startX.current) * 2;
-    
+
     if (Math.abs(walk) > 5) {
       hasDragged.current = true;
       e.preventDefault();
@@ -64,6 +75,7 @@ export function ScoreboardBar({ games, isOffseason = false, champion }: Scoreboa
 
   const onClickCapture = (e: MouseEvent) => {
     if (hasDragged.current) {
+      hasDragged.current = false;
       e.preventDefault();
       e.stopPropagation();
     }
@@ -129,9 +141,9 @@ export function ScoreboardBar({ games, isOffseason = false, champion }: Scoreboa
           {Array.from({ length: totalItems }).map((_, index) => (
             <button
               key={index}
+              type="button"
               className={`${styles.dot} ${index === activeIndex ? styles.activeDot : ''}`}
               onClick={() => scrollTo(index)}
-              onMouseEnter={() => setActiveIndex(index)}
               aria-label={`Ir para item ${index + 1}`}
             />
           ))}

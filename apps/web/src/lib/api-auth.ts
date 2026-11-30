@@ -7,16 +7,56 @@ export class ApiError extends Error {
   }
 }
 
+let activeRefreshPromise: Promise<boolean> | null = null;
+
+async function refreshSessionTokens(): Promise<boolean> {
+  if (activeRefreshPromise) return activeRefreshPromise;
+
+  activeRefreshPromise = (async () => {
+    const { refreshToken, setTokens, clearAuth } = useAuthStore.getState();
+    if (!refreshToken) {
+      clearAuth();
+      return false;
+    }
+
+    try {
+      const refreshRes = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+
+      if (refreshRes.ok) {
+        const data = await refreshRes.json();
+        setTokens(data.data.accessToken, data.data.refreshToken);
+        return true;
+      }
+
+      clearAuth();
+      return false;
+    } catch {
+      clearAuth();
+      return false;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
+const SKIP_REFRESH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh'];
+
 export async function authFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  // Use absolute URLs directly if passed, else prepend /api
   const url = endpoint.startsWith('http') ? endpoint : `/api${endpoint}`;
+  const skipRefresh = SKIP_REFRESH_ENDPOINTS.some((path) => endpoint.startsWith(path));
 
   const getHeaders = () => {
     const headers = new Headers(options.headers);
     if (!headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
-    
+
     const { accessToken } = useAuthStore.getState();
     if (accessToken) {
       headers.set('Authorization', `Bearer ${accessToken}`);
@@ -27,48 +67,33 @@ export async function authFetch<T>(endpoint: string, options: RequestInit = {}):
   try {
     let response = await fetch(url, { ...options, headers: getHeaders() });
 
-    // Handle 401 Unauthorized (Token Expired)
-    if (response.status === 401) {
-      const { refreshToken, setTokens, clearAuth } = useAuthStore.getState();
-      
-      if (refreshToken) {
-        // Attempt to refresh
-        try {
-          const refreshRes = await fetch('/api/auth/refresh', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ refreshToken }),
-          });
-
-          if (refreshRes.ok) {
-            const data = await refreshRes.json();
-            setTokens(data.data.accessToken, data.data.refreshToken);
-            
-            // Retry original request
-            response = await fetch(url, { ...options, headers: getHeaders() });
-          } else {
-            clearAuth();
-            throw new ApiError(401, 'Session expired. Please login again.');
-          }
-        } catch (error) {
-          clearAuth();
-          throw new ApiError(401, 'Session expired. Please login again.');
-        }
+    // Handle 401 Unauthorized (only for authenticated endpoints, never login/register)
+    if (response.status === 401 && !skipRefresh) {
+      const refreshed = await refreshSessionTokens();
+      if (refreshed) {
+        response = await fetch(url, { ...options, headers: getHeaders() });
       } else {
-        clearAuth();
-        throw new ApiError(401, 'Unauthorized');
+        throw new ApiError(401, 'Sessão expirada. Faça login novamente.');
       }
     }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new ApiError(response.status, errorData.message || 'API request failed');
+      const msg = Array.isArray(errorData.message)
+        ? errorData.message.join(', ')
+        : errorData.message || 'Erro na requisição à API';
+      throw new ApiError(response.status, msg);
     }
 
-    const data = await response.json();
-    return data as T;
+    if (response.status === 204) {
+      return undefined as T;
+    }
+
+    const text = await response.text();
+    if (!text) return undefined as T;
+    return JSON.parse(text) as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(500, (error as Error).message || 'Network error');
+    throw new ApiError(500, (error as Error).message || 'Erro de conexão');
   }
 }

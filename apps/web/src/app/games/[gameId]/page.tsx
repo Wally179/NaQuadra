@@ -5,27 +5,44 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { fetchGameDetail, fetchGamePlays } from '@/lib/api';
+import { translateSeries } from '@/lib/formatters';
 import type {
   GameDetail,
   GamePlayByPlayEvent,
   GameTeamStatsComparison,
   GameLeadersData,
   GamePlayerStatsGroup,
-  PeriodScore,
 } from '@naquadra/types';
 import type { CSSProperties } from 'react';
 import styles from './page.module.css';
 
-// ── Inline sub-components (kept in one file for Phase 1) ──
+function formatPeriodShort(period?: number | null): string {
+  if (!period || period <= 0) return '';
+  if (period <= 4) return `Q${period}`;
+  return period === 5 ? 'OT' : `OT${period - 4}`;
+}
 
 function LiveScoreHeader({ detail }: { detail: GameDetail }) {
   const { summary } = detail;
   const { homeTeam, awayTeam } = summary;
 
   const cardStyle = {
-    '--home-color': homeTeam.colors.primary,
-    '--away-color': awayTeam.colors.primary,
+    '--home-color': homeTeam.colors?.primary || '#666666',
+    '--away-color': awayTeam.colors?.primary || '#666666',
   } as CSSProperties;
+
+  const formattedDate = new Date(summary.startTime).toLocaleDateString('pt-BR', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'America/Sao_Paulo',
+  });
+
+  const formattedTime = new Date(summary.startTime).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  });
 
   return (
     <div className={styles.scoreHeader} style={cardStyle}>
@@ -34,7 +51,7 @@ function LiveScoreHeader({ detail }: { detail: GameDetail }) {
         {summary.status === 'live' && (
           <span className={styles.liveBadge}>
             <span className={styles.liveDot} />
-            AO VIVO · Q{summary.period} · {summary.clock}
+            AO VIVO · {formatPeriodShort(summary.period)} · {summary.clock}
           </span>
         )}
         {summary.status === 'final' && (
@@ -42,20 +59,18 @@ function LiveScoreHeader({ detail }: { detail: GameDetail }) {
         )}
         {summary.status === 'scheduled' && (
           <span className={styles.scheduledBadge}>
-            {new Date(summary.startTime).toLocaleTimeString('pt-BR', {
-              hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo',
-            })}
+            {formattedDate} · {formattedTime} (BRT)
           </span>
         )}
       </div>
 
       {/* Score strip */}
       <div className={styles.scoreStrip}>
-        <div className={styles.teamBlock}>
+        <Link href={`/teams/${awayTeam.id}`} className={styles.teamBlock} style={{ textDecoration: 'none' }}>
           <img src={awayTeam.logo} alt={awayTeam.name} className={styles.teamLogo} width={56} height={56} />
           <span className={styles.teamName}>{awayTeam.abbreviation}</span>
           <span className={styles.teamRecord}>{awayTeam.record}</span>
-        </div>
+        </Link>
 
         <div className={styles.scoreCenter}>
           {summary.status !== 'scheduled' ? (
@@ -73,16 +88,21 @@ function LiveScoreHeader({ detail }: { detail: GameDetail }) {
           )}
         </div>
 
-        <div className={styles.teamBlock}>
+        <Link href={`/teams/${homeTeam.id}`} className={styles.teamBlock} style={{ textDecoration: 'none' }}>
           <img src={homeTeam.logo} alt={homeTeam.name} className={styles.teamLogo} width={56} height={56} />
           <span className={styles.teamName}>{homeTeam.abbreviation}</span>
           <span className={styles.teamRecord}>{homeTeam.record}</span>
-        </div>
+        </Link>
       </div>
 
-      {/* Period scores */}
+      {/* Period scores with explicit team labels */}
       {summary.periodScores && summary.periodScores.length > 0 && (
         <div className={styles.periodScores}>
+          <div className={styles.periodCol}>
+            <span className={styles.periodLabel}>TIME</span>
+            <span className={`${styles.periodValue} ${styles.periodTotal}`}>{awayTeam.abbreviation}</span>
+            <span className={`${styles.periodValue} ${styles.periodTotal}`}>{homeTeam.abbreviation}</span>
+          </div>
           {summary.periodScores.map((ps) => (
             <div key={ps.period} className={styles.periodCol}>
               <span className={styles.periodLabel}>{ps.label}</span>
@@ -99,11 +119,13 @@ function LiveScoreHeader({ detail }: { detail: GameDetail }) {
       )}
 
       {/* Meta */}
-      <div className={styles.metaRow}>
-        {summary.venue && <span>📍 {summary.venue}</span>}
-        {summary.broadcast && <span>📺 {summary.broadcast}</span>}
-        {summary.seriesInfo && <span>🏆 {summary.seriesInfo}</span>}
-      </div>
+      {(summary.venue || summary.broadcast || summary.seriesInfo) && (
+        <div className={styles.metaRow}>
+          {summary.venue && <span>📍 {summary.venue}</span>}
+          {summary.broadcast && <span>📺 {summary.broadcast}</span>}
+          {summary.seriesInfo && <span>🏆 {translateSeries(summary.seriesInfo)}</span>}
+        </div>
+      )}
 
       {/* Gradient accents */}
       <div className={styles.headerGradientLeft} />
@@ -131,12 +153,24 @@ const GameLeadersSection = memo(function GameLeadersSection({ leaders }: { leade
                 {leaders[key].away.headshot && (
                   <img src={leaders[key].away.headshot!} alt="" className={styles.leaderAvatar} width={28} height={28} />
                 )}
-                <span className={styles.leaderName}>{leaders[key].away.playerName.split(' ').pop()}</span>
+                {leaders[key].away.playerId ? (
+                  <Link href={`/players/${leaders[key].away.playerId}`} className={styles.leaderName} style={{ textDecoration: 'none' }}>
+                    {leaders[key].away.playerName.split(' ').pop()}
+                  </Link>
+                ) : (
+                  <span className={styles.leaderName}>{leaders[key].away.playerName.split(' ').pop()}</span>
+                )}
                 <span className={styles.leaderValue}>{leaders[key].away.value}</span>
               </div>
               <div className={styles.leaderPlayer}>
                 <span className={styles.leaderValue}>{leaders[key].home.value}</span>
-                <span className={styles.leaderName}>{leaders[key].home.playerName.split(' ').pop()}</span>
+                {leaders[key].home.playerId ? (
+                  <Link href={`/players/${leaders[key].home.playerId}`} className={styles.leaderName} style={{ textDecoration: 'none' }}>
+                    {leaders[key].home.playerName.split(' ').pop()}
+                  </Link>
+                ) : (
+                  <span className={styles.leaderName}>{leaders[key].home.playerName.split(' ').pop()}</span>
+                )}
                 {leaders[key].home.headshot && (
                   <img src={leaders[key].home.headshot!} alt="" className={styles.leaderAvatar} width={28} height={28} />
                 )}
@@ -149,35 +183,60 @@ const GameLeadersSection = memo(function GameLeadersSection({ leaders }: { leade
   );
 });
 
-const TeamStatsSection = memo(function TeamStatsSection({ teamStats, homeColor, awayColor }: { teamStats: GameTeamStatsComparison, homeColor: string, awayColor: string }) {
-  const stats = [
-    { label: 'AC%', home: teamStats.home.fieldGoalPct, away: teamStats.away.fieldGoalPct },
-    { label: '3P%', home: teamStats.home.threePointPct, away: teamStats.away.threePointPct },
-    { label: 'LL%', home: teamStats.home.freeThrowPct, away: teamStats.away.freeThrowPct },
+const TeamStatsSection = memo(function TeamStatsSection({
+  teamStats,
+  homeColor,
+  awayColor,
+}: {
+  teamStats: GameTeamStatsComparison;
+  homeColor: string;
+  awayColor: string;
+}) {
+  const stats: {
+    label: string;
+    home: number;
+    away: number;
+    suffix?: string;
+    lowerIsBetter?: boolean;
+  }[] = [
+    { label: 'AC%', home: teamStats.home.fieldGoalPct, away: teamStats.away.fieldGoalPct, suffix: '%' },
+    { label: '3P%', home: teamStats.home.threePointPct, away: teamStats.away.threePointPct, suffix: '%' },
+    { label: 'LL%', home: teamStats.home.freeThrowPct, away: teamStats.away.freeThrowPct, suffix: '%' },
     { label: 'Rebotes', home: teamStats.home.rebounds, away: teamStats.away.rebounds },
     { label: 'Assistências', home: teamStats.home.assists, away: teamStats.away.assists },
     { label: 'Roubos', home: teamStats.home.steals, away: teamStats.away.steals },
     { label: 'Tocos', home: teamStats.home.blocks, away: teamStats.away.blocks },
-    { label: 'Erros', home: teamStats.home.turnovers, away: teamStats.away.turnovers },
+    { label: 'Erros', home: teamStats.home.turnovers, away: teamStats.away.turnovers, lowerIsBetter: true },
   ];
+
+  const formatStatVal = (val: number, suffix?: string) => {
+    const numStr = typeof val === 'number' && val % 1 !== 0 ? val.toFixed(1) : String(val);
+    return suffix ? `${numStr}${suffix}` : numStr;
+  };
 
   return (
     <div className={styles.section} style={{ '--home-color': homeColor, '--away-color': awayColor } as CSSProperties}>
       <h3 className={styles.sectionTitle}>Comparativo dos Times</h3>
       <div className={styles.statsGrid}>
-        {stats.map(({ label, home, away }) => {
+        {stats.map(({ label, home, away, suffix, lowerIsBetter }) => {
           const total = home + away || 1;
           const awayPct = (away / total) * 100;
+          const awayWins = lowerIsBetter ? away < home : away > home;
+          const homeWins = lowerIsBetter ? home < away : home > away;
           return (
             <div key={label} className={styles.statRow}>
-              <span className={`${styles.statValue} ${away > home ? styles.statWin : ''}`}>{typeof away === 'number' && away % 1 !== 0 ? away.toFixed(1) : away}</span>
+              <span className={`${styles.statValue} ${awayWins ? styles.statWin : ''}`}>
+                {formatStatVal(away, suffix)}
+              </span>
               <div className={styles.statBarContainer}>
                 <span className={styles.statLabel}>{label}</span>
                 <div className={styles.statBar}>
                   <div className={styles.statBarAway} style={{ width: `${awayPct}%` }} />
                 </div>
               </div>
-              <span className={`${styles.statValue} ${home > away ? styles.statWin : ''}`}>{typeof home === 'number' && home % 1 !== 0 ? home.toFixed(1) : home}</span>
+              <span className={`${styles.statValue} ${homeWins ? styles.statWin : ''}`}>
+                {formatStatVal(home, suffix)}
+              </span>
             </div>
           );
         })}
@@ -210,7 +269,13 @@ const BoxScoreSection = memo(function BoxScoreSection({ playerStats }: { playerS
             {[...group.starters, ...group.bench].map((p) => (
               <tr key={p.playerId} className={p.starter ? styles.boxRowStarter : styles.boxRowBench}>
                 <td className={styles.boxPlayerCell}>
-                  <span className={styles.boxPlayerName}>{p.playerName}</span>
+                  {p.playerId ? (
+                    <Link href={`/players/${p.playerId}`} className={styles.boxPlayerName} style={{ textDecoration: 'none' }}>
+                      {p.playerName}
+                    </Link>
+                  ) : (
+                    <span className={styles.boxPlayerName}>{p.playerName}</span>
+                  )}
                   <span className={styles.boxPlayerPos}>{p.position}</span>
                 </td>
                 <td className={styles.boxTd}>{p.minutes}</td>
@@ -222,7 +287,7 @@ const BoxScoreSection = memo(function BoxScoreSection({ playerStats }: { playerS
                 <td className={styles.boxTd}>{p.fieldGoalsMade}-{p.fieldGoalsAttempted}</td>
                 <td className={styles.boxTd}>{p.threePointMade}-{p.threePointAttempted}</td>
                 <td className={`${styles.boxTd} ${(p.plusMinus ?? 0) > 0 ? styles.boxPositive : (p.plusMinus ?? 0) < 0 ? styles.boxNegative : ''}`}>
-                  {p.plusMinus != null ? (p.plusMinus > 0 ? `+${p.plusMinus}` : p.plusMinus) : '-'}
+                  {p.plusMinus != null ? (p.plusMinus > 0 ? `+${p.plusMinus}` : String(p.plusMinus)) : '-'}
                 </td>
               </tr>
             ))}
@@ -242,19 +307,30 @@ const BoxScoreSection = memo(function BoxScoreSection({ playerStats }: { playerS
 });
 
 const PlayByPlaySection = memo(function PlayByPlaySection({ plays }: { plays: GamePlayByPlayEvent[] }) {
-  if (plays.length === 0) return null;
+  const [visibleCount, setVisibleCount] = useState(30);
+
+  if (plays.length === 0) {
+    return (
+      <div className={styles.section}>
+        <h3 className={styles.sectionTitle}>Lance a Lance</h3>
+        <p style={{ color: 'var(--nq-text-tertiary)', fontSize: 'var(--nq-text-sm)' }}>
+          Nenhum lance registrado para esta partida ainda.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.section}>
-      <h3 className={styles.sectionTitle}>Lance a Lance</h3>
+      <h3 className={styles.sectionTitle}>Lance a Lance ({plays.length})</h3>
       <div className={styles.playsList}>
-        {plays.slice(0, 30).map((play) => (
+        {plays.slice(0, visibleCount).map((play) => (
           <div
             key={play.id}
             className={`${styles.playItem} ${play.isScoring ? styles.playScoring : ''}`}
           >
             <div className={styles.playMeta}>
-              <span className={styles.playPeriod}>Q{play.period}</span>
+              <span className={styles.playPeriod}>{formatPeriodShort(play.period)}</span>
               <span className={styles.playClock}>{play.clock}</span>
             </div>
             <p className={styles.playText}>{play.description}</p>
@@ -266,11 +342,19 @@ const PlayByPlaySection = memo(function PlayByPlaySection({ plays }: { plays: Ga
           </div>
         ))}
       </div>
+      {visibleCount < plays.length && (
+        <button
+          type="button"
+          className={styles.tab}
+          style={{ marginTop: 'var(--nq-space-4)', width: '100%' }}
+          onClick={() => setVisibleCount((c) => c + 35)}
+        >
+          Mostrar mais lances ({plays.length - visibleCount} restantes)
+        </button>
+      )}
     </div>
   );
 });
-
-// ── Main Page Component ──
 
 type TabKey = 'resumo' | 'boxscore' | 'plays';
 
@@ -302,22 +386,23 @@ export default function GameDetailPage() {
     loadDetail();
   }, [loadDetail]);
 
-  // Polling for live games
+  const gameStatus = detail?.summary.status;
+
+  // Polling for live games only — depends on primitive status string to avoid recreating interval
   useEffect(() => {
-    if (!detail || detail.summary.status !== 'live') return;
+    if (gameStatus !== 'live') return;
 
     const interval = setInterval(() => {
       loadDetail();
     }, 15_000);
 
     return () => clearInterval(interval);
-  }, [detail, loadDetail]);
+  }, [gameStatus, loadDetail]);
 
   if (loading) {
     return (
       <div className={styles.page}>
         <div className={styles.container}>
-          {/* High-fidelity score header skeleton */}
           <div className="skeleton" style={{ height: 14, width: 60, borderRadius: 6, marginBottom: 16 }} />
           <div style={{
             backgroundColor: 'var(--nq-bg-secondary)',
@@ -325,11 +410,9 @@ export default function GameDetailPage() {
             padding: 'var(--nq-space-6)',
             marginBottom: 'var(--nq-space-4)',
           }}>
-            {/* Status */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 'var(--nq-space-4)' }}>
               <div className="skeleton" style={{ height: 20, width: 100, borderRadius: 9999 }} />
             </div>
-            {/* Score strip */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--nq-space-4)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
                 <div className="skeleton" style={{ width: 56, height: 56, borderRadius: 10 }} />
@@ -348,15 +431,6 @@ export default function GameDetailPage() {
               </div>
             </div>
           </div>
-
-          {/* Tabs skeleton */}
-          <div style={{ display: 'flex', gap: 'var(--nq-space-3)', marginBottom: 'var(--nq-space-4)' }}>
-            {[80, 100, 100].map((w, i) => (
-              <div key={i} className="skeleton" style={{ height: 36, width: w, borderRadius: 9999 }} />
-            ))}
-          </div>
-
-          {/* Content sections skeleton */}
           <div className="skeleton" style={{ height: 120, borderRadius: 14, marginBottom: 12 }} />
           <div className="skeleton" style={{ height: 200, borderRadius: 14 }} />
         </div>
@@ -393,21 +467,20 @@ export default function GameDetailPage() {
   return (
     <div className={styles.page}>
       <div className={styles.container}>
-        {/* Back link */}
         <Link href="/games" className={styles.backLink}>
           <ArrowLeft size={16} />
           Jogos
         </Link>
 
-        {/* Score Header */}
         <LiveScoreHeader detail={detail} />
 
-        {/* Tabs (only for live/final) */}
         {tabs.length > 0 && (
-          <div className={styles.tabs}>
+          <div className={styles.tabs} role="tablist" aria-label="Seções da partida">
             {tabs.map((tab) => (
               <button
                 key={tab.key}
+                role="tab"
+                aria-selected={activeTab === tab.key}
                 className={`${styles.tab} ${activeTab === tab.key ? styles.tabActive : ''}`}
                 onClick={() => setActiveTab(tab.key)}
                 type="button"
@@ -418,27 +491,47 @@ export default function GameDetailPage() {
           </div>
         )}
 
-        {/* Tab Content */}
         {isLiveOrFinal && activeTab === 'resumo' && (
           <>
             {detail.leaders && <GameLeadersSection leaders={detail.leaders} />}
-            {detail.teamStats && <TeamStatsSection teamStats={detail.teamStats} homeColor={detail.summary.homeTeam.colors.primary} awayColor={detail.summary.awayTeam.colors.primary} />}
+            {detail.teamStats && (
+              <TeamStatsSection
+                teamStats={detail.teamStats}
+                homeColor={detail.summary.homeTeam.colors?.primary || '#666'}
+                awayColor={detail.summary.awayTeam.colors?.primary || '#666'}
+              />
+            )}
+            {!detail.leaders && !detail.teamStats && (
+              <div className={styles.section}>
+                <p style={{ color: 'var(--nq-text-tertiary)', fontSize: 'var(--nq-text-sm)' }}>
+                  Resumo estatístico ainda indisponível para esta partida.
+                </p>
+              </div>
+            )}
           </>
         )}
 
-        {isLiveOrFinal && activeTab === 'boxscore' && detail.playerStats && (
-          <BoxScoreSection playerStats={detail.playerStats} />
+        {isLiveOrFinal && activeTab === 'boxscore' && (
+          detail.playerStats ? (
+            <BoxScoreSection playerStats={detail.playerStats} />
+          ) : (
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Box Score</h3>
+              <p style={{ color: 'var(--nq-text-tertiary)', fontSize: 'var(--nq-text-sm)' }}>
+                Estatísticas individuais ainda indisponíveis para esta partida.
+              </p>
+            </div>
+          )
         )}
 
         {isLiveOrFinal && activeTab === 'plays' && (
           <PlayByPlaySection plays={plays} />
         )}
 
-        {/* Pre-game preview */}
-        {detail.summary.status === 'scheduled' && detail.preview && (
+        {/* Scheduled Game Pre-game Section */}
+        {detail.summary.status === 'scheduled' && (
           <>
-            {/* Recent Form */}
-            {(detail.preview.homeRecentForm.length > 0 || detail.preview.awayRecentForm.length > 0) && (
+            {detail.preview && (detail.preview.homeRecentForm.length > 0 || detail.preview.awayRecentForm.length > 0) && (
               <div className={styles.section}>
                 <h3 className={styles.sectionTitle}>Últimos Jogos</h3>
                 <div className={styles.recentFormGrid}>
@@ -447,7 +540,7 @@ export default function GameDetailPage() {
                     <div className={styles.recentFormPills}>
                       {detail.preview.awayRecentForm.map((g, i) => (
                         <span key={i} className={`${styles.resultPill} ${g.result === 'W' ? styles.pillWin : styles.pillLoss}`}>
-                          {g.result}
+                          {g.result === 'W' ? 'V' : 'D'}
                         </span>
                       ))}
                     </div>
@@ -457,7 +550,7 @@ export default function GameDetailPage() {
                     <div className={styles.recentFormPills}>
                       {detail.preview.homeRecentForm.map((g, i) => (
                         <span key={i} className={`${styles.resultPill} ${g.result === 'W' ? styles.pillWin : styles.pillLoss}`}>
-                          {g.result}
+                          {g.result === 'W' ? 'V' : 'D'}
                         </span>
                       ))}
                     </div>
@@ -466,8 +559,7 @@ export default function GameDetailPage() {
               </div>
             )}
 
-            {/* Head to Head */}
-            {detail.preview.headToHead.length > 0 && (
+            {detail.preview && detail.preview.headToHead.length > 0 && (
               <div className={styles.section}>
                 <h3 className={styles.sectionTitle}>Últimos Confrontos</h3>
                 <div className={styles.h2hList}>
@@ -477,17 +569,24 @@ export default function GameDetailPage() {
                         {new Date(h.date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}
                       </span>
                       <span className={styles.h2hScore}>
-                        {h.homeScore} - {h.awayScore}
+                        {detail.summary.awayTeam.abbreviation} {h.awayScore} - {h.homeScore} {detail.summary.homeTeam.abbreviation}
                       </span>
                     </div>
                   ))}
                 </div>
               </div>
             )}
+
+            <div className={styles.section}>
+              <h3 className={styles.sectionTitle}>Pré-Jogo</h3>
+              <p style={{ color: 'var(--nq-text-secondary)', fontSize: 'var(--nq-text-sm)', lineHeight: 1.6 }}>
+                Partida entre <strong>{detail.summary.awayTeam.name}</strong> ({detail.summary.awayTeam.record}) e{' '}
+                <strong>{detail.summary.homeTeam.name}</strong> ({detail.summary.homeTeam.record}). As estatísticas ao vivo, box score e lance a lance ficarão disponíveis assim que a bola subir.
+              </p>
+            </div>
           </>
         )}
 
-        {/* Live auto-update notice */}
         {detail.summary.status === 'live' && (
           <div className={styles.liveNotice}>
             <span className={styles.liveNoticeDot} />

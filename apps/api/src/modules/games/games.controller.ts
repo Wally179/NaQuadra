@@ -51,7 +51,7 @@ export class GamesController {
   @ApiParam({ name: 'gameId', description: 'ESPN Event ID' })
   @ApiResponse({ status: 200, description: 'GamePlayerStatsGroup' })
   async getBoxScore(@Param('gameId') gameId: string) {
-    const stats = await this.gameStatsService.getPlayerStats(gameId, false);
+    const stats = await this.gameStatsService.getPlayerStats(gameId);
     return { data: stats };
   }
 
@@ -64,7 +64,7 @@ export class GamesController {
     @Param('gameId') gameId: string,
     @Query('limit') limit?: string,
   ) {
-    const plays = await this.liveGamesService.getPlayByPlay(gameId, false);
+    const plays = await this.liveGamesService.getPlayByPlay(gameId);
     const maxPlays = limit ? parseInt(limit, 10) : 50;
     return { data: plays.slice(0, maxPlays), meta: { total: plays.length } };
   }
@@ -74,7 +74,7 @@ export class GamesController {
   @ApiParam({ name: 'gameId', description: 'ESPN Event ID' })
   @ApiResponse({ status: 200, description: 'GameTeamStatsComparison' })
   async getTeamStats(@Param('gameId') gameId: string) {
-    const stats = await this.gameStatsService.getTeamStats(gameId, false);
+    const stats = await this.gameStatsService.getTeamStats(gameId);
     return { data: stats };
   }
 }

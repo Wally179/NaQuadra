@@ -2,14 +2,14 @@
 // Na Quadra — API Route: Player Search Proxy (with ESPN fallback)
 // ============================================================
 import { NextRequest, NextResponse } from 'next/server';
-import { espnSearchPlayer } from '@/lib/espn-fallback';
+import { espnSearchPlayers } from '@/lib/espn-fallback';
 
 const API_BASE = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get('q')?.trim() || '';
   if (!q) {
-    return NextResponse.json({ data: null });
+    return NextResponse.json({ data: [] });
   }
 
   try {
@@ -19,12 +19,17 @@ export async function GET(req: NextRequest) {
     });
     if (res.ok) {
       const json = await res.json();
-      if (json?.data) return NextResponse.json(json);
+      if (Array.isArray(json?.data) && json.data.length > 0) {
+        return NextResponse.json({ data: json.data });
+      }
+      if (json?.data && !Array.isArray(json.data)) {
+        return NextResponse.json({ data: [json.data] });
+      }
     }
   } catch {
     // Fall through to direct ESPN fallback
   }
 
-  const player = await espnSearchPlayer(q);
-  return NextResponse.json({ data: player });
+  const players = await espnSearchPlayers(q);
+  return NextResponse.json({ data: players });
 }
