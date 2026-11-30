@@ -1,10 +1,34 @@
 // ============================================================
 // Na Quadra — API Client
 // Central API client for fetching data from the backend.
-// Falls back to mock data when the API is unavailable.
+// Uses Next.js proxy routes on the client (avoiding CORS) and
+// falls back to live ESPN public APIs on the server when the
+// Render backend is sleeping or unavailable.
 // ============================================================
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import type {
+  GameSummary,
+  GameDetail,
+  GamePlayerStatsGroup,
+  GamePlayByPlayEvent,
+  GameTeamStatsComparison,
+} from '@naquadra/types';
+import {
+  espnFetchScoreboard,
+  espnFetchGamesList,
+  espnFetchGameDetail,
+  espnFetchGamePlays,
+  espnFetchStandings,
+  espnFetchTeamRoster,
+  espnFetchPlayerDetail,
+  espnSearchPlayer,
+  espnFetchNews,
+  espnFetchNewsArticle,
+} from './espn-fallback';
+
+const API_BASE =
+  process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_TIMEOUT_MS = 5000;
 
 export interface Article {
   id: string;
@@ -31,20 +55,39 @@ export interface Article {
 interface FetchOptions {
   revalidate?: number | false;
   tags?: string[];
+  timeoutMs?: number;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit & { next?: { revalidate?: number | false; tags?: string[] } },
+  timeoutMs = API_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function apiFetch<T>(path: string, opts: FetchOptions = {}): Promise<T> {
   const url = `${API_BASE}${path}`;
 
-  const res = await fetch(url, {
-    next: {
-      revalidate: opts.revalidate ?? 60, // Default: revalidate every 60s
-      tags: opts.tags,
+  const res = await fetchWithTimeout(
+    url,
+    {
+      next: {
+        revalidate: opts.revalidate ?? 60,
+        tags: opts.tags,
+      },
+      headers: {
+        Accept: 'application/json',
+      },
     },
-    headers: {
-      'Accept': 'application/json',
-    },
-  });
+    opts.timeoutMs ?? API_TIMEOUT_MS,
+  );
 
   if (!res.ok) {
     throw new Error(`API error ${res.status}: ${url}`);
@@ -86,15 +129,18 @@ export interface ScoreboardGame {
 
 export async function fetchScoreboard(date?: string): Promise<ScoreboardGame[]> {
   try {
-    const query = date ? `?format=flat&date=${date}` : '?format=flat';
-    const res = await apiFetch<ApiListResponse<ScoreboardGame>>(`/api/v1/games/scoreboard${query}`, {
-      revalidate: 30, // Cache for 30s — much better than force-fresh on every request
-      tags: ['scoreboard'],
-    });
+    const query = date ? `?format=flat&date=${encodeURIComponent(date)}` : '?format=flat';
+    const res = await apiFetch<ApiListResponse<ScoreboardGame>>(
+      `/api/v1/games/scoreboard${query}`,
+      {
+        revalidate: 30,
+        tags: ['scoreboard'],
+      },
+    );
     return res.data;
   } catch (error) {
-    console.warn('[API] Scoreboard fetch failed, using empty:', error);
-    return [];
+    console.warn('[API] Scoreboard fetch failed, using ESPN fallback:', error);
+    return espnFetchScoreboard(date);
   }
 }
 
@@ -114,24 +160,33 @@ export interface StandingsTeam {
 }
 
 export async function fetchStandings(conference?: 'east' | 'west'): Promise<StandingsTeam[]> {
-  try {
-    // In browser (client components), use the Next.js proxy to avoid CORS
-    const isClient = typeof window !== 'undefined';
-    const basePath = isClient ? '/api/standings' : `${API_BASE}/api/v1/standings`;
-    const query = conference ? `?conference=${conference}` : '';
+  const isClient = typeof window !== 'undefined';
+  const query = conference ? `?conference=${conference}` : '';
 
-    const res = await fetch(`${basePath}${query}`, {
-      ...(isClient ? {} : { next: { revalidate: 300, tags: ['standings'] } }),
-      headers: { 'Accept': 'application/json' },
-    });
-
-    if (!res.ok) return [];
-    const json = await res.json();
-    return json.data ?? [];
-  } catch (error) {
-    console.warn('[API] Standings fetch failed:', error);
-    return [];
+  if (isClient) {
+    try {
+      const res = await fetch(`/api/standings${query}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return [];
+      const json = await res.json();
+      return json.data ?? [];
+    } catch {
+      return [];
+    }
   }
+
+  try {
+    const res = await apiFetch<ApiListResponse<StandingsTeam>>(`/api/v1/standings${query}`, {
+      revalidate: 300,
+      tags: ['standings'],
+    });
+    if (res.data && res.data.length > 0) return res.data;
+  } catch (error) {
+    console.warn('[API] Standings fetch failed, using ESPN fallback:', error);
+  }
+
+  return espnFetchStandings(conference);
 }
 
 // ── Players (Roster) ──
@@ -150,14 +205,14 @@ export interface RosterPlayer {
 export async function fetchTeamRoster(teamId: string): Promise<RosterPlayer[]> {
   try {
     const res = await apiFetch<{ data: RosterPlayer[] }>(`/api/v1/players/team/${teamId}`, {
-      revalidate: 3600, // Roster changes rarely — 1 hour
+      revalidate: 3600,
       tags: ['roster', `roster-${teamId}`],
     });
-    return res.data;
+    if (res.data && res.data.length > 0) return res.data;
   } catch (error) {
-    console.warn(`[API] Roster fetch failed for team ${teamId}:`, error);
-    return [];
+    console.warn(`[API] Roster fetch failed for team ${teamId}, using ESPN fallback:`, error);
   }
+  return espnFetchTeamRoster(teamId);
 }
 
 // ── Player Details ──
@@ -183,108 +238,161 @@ export interface PlayerDetail {
 }
 
 export async function fetchPlayerDetail(playerId: string, options?: FetchOptions) {
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/players/${encodeURIComponent(playerId)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data: PlayerDetail | null };
+      return json?.data ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const res = await apiFetch<{ data: PlayerDetail }>(`/api/v1/players/${playerId}`, options);
-    if (!res) return null;
-    return res.data;
+    if (res?.data) return res.data;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (!message.includes('API error 404')) {
-      console.error(`Failed to fetch player detail ${playerId}:`, err);
+      console.warn(`[API] Player detail failed for ${playerId}, using ESPN fallback:`, err);
     }
-    return null;
   }
+  return espnFetchPlayerDetail(playerId);
 }
 
 export async function fetchNews(options?: FetchOptions): Promise<Article[]> {
   try {
     const res = await apiFetch<{ data: Article[] }>('/api/v1/news', options);
-    if (!res || !res.data) return [];
-    return res.data;
+    if (res?.data && res.data.length > 0) return res.data;
   } catch (err) {
-    console.error('Failed to fetch news:', err);
-    return [];
+    console.warn('[API] News fetch failed, using ESPN fallback:', err);
   }
+  return espnFetchNews();
 }
 
-export async function fetchNewsArticle(slug: string, options?: FetchOptions): Promise<Article | null> {
+export async function fetchNewsArticle(
+  slug: string,
+  options?: FetchOptions,
+): Promise<Article | null> {
   try {
-    // ISR with 60s revalidation — replaces the old cache: 'no-store'.
-    // This enables Next.js request deduplication: generateMetadata and the
-    // page component both call this function, but Next.js will only make
-    // ONE actual network request and share the cached result between them.
-    // Tags allow on-demand revalidation via revalidateTag().
     const url = `${API_BASE}/api/v1/news/${slug}`;
-    const res = await fetch(url, {
-      next: {
-        revalidate: options?.revalidate ?? 60,
-        tags: options?.tags ?? [`news-${slug}`, 'news'],
+    const res = await fetchWithTimeout(
+      url,
+      {
+        next: {
+          revalidate: options?.revalidate ?? 60,
+          tags: options?.tags ?? [`news-${slug}`, 'news'],
+        },
+        headers: { Accept: 'application/json' },
       },
-      headers: { 'Accept': 'application/json' },
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { data: Article };
-    if (!json || !json.data) return null;
-    return json.data;
+      options?.timeoutMs ?? API_TIMEOUT_MS,
+    );
+    if (res.ok) {
+      const json = (await res.json()) as { data: Article | null };
+      if (json?.data) return json.data;
+    }
   } catch (err) {
-    console.error(`Failed to fetch news article ${slug}:`, err);
-    return null;
+    console.warn(`[API] News article fetch failed for ${slug}, using ESPN fallback:`, err);
   }
+  return espnFetchNewsArticle(slug);
 }
 
-export async function fetchSearchPlayer(query: string, options?: FetchOptions): Promise<PlayerDetail | null> {
-  try {
-    const res = await apiFetch<{ data: PlayerDetail }>(`/api/v1/players/search?q=${encodeURIComponent(query)}`, options);
-    if (!res || !res.data) return null;
-    return res.data;
-  } catch (error) {
-    console.error(`Search failed for ${query}:`, error);
-    return null;
+export async function fetchSearchPlayer(
+  query: string,
+  options?: FetchOptions,
+): Promise<PlayerDetail | null> {
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/players/search?q=${encodeURIComponent(query)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data: PlayerDetail | null };
+      return json?.data ?? null;
+    } catch {
+      return null;
+    }
   }
+
+  try {
+    const res = await apiFetch<{ data: PlayerDetail }>(
+      `/api/v1/players/search?q=${encodeURIComponent(query)}`,
+      options,
+    );
+    if (res?.data) return res.data;
+  } catch (error) {
+    console.warn(`[API] Player search failed for ${query}, using ESPN fallback:`, error);
+  }
+  return espnSearchPlayer(query);
 }
 
 // ── Games ──
-import type {
-  GameSummary,
-  GameDetail,
-  GamePlayerStatsGroup,
-  GamePlayByPlayEvent,
-  GameTeamStatsComparison,
-} from '@naquadra/types';
-
 export async function fetchGamesList(date?: string): Promise<GameSummary[]> {
+  const query = date ? `?date=${encodeURIComponent(date)}` : '';
+
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/games/scoreboard${query}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as { data?: GameSummary[] };
+      return json?.data ?? [];
+    } catch {
+      return [];
+    }
+  }
+
   try {
-    const query = date ? `?date=${date}` : '';
     const res = await apiFetch<{ data: GameSummary[] }>(`/api/v1/games/scoreboard${query}`, {
       revalidate: 0,
       tags: ['games-scoreboard'],
     });
-    return res?.data ?? [];
+    if (res?.data) return res.data;
   } catch (error) {
-    console.warn('[API] Games list fetch failed:', error);
-    return [];
+    console.warn('[API] Games list fetch failed, using ESPN fallback:', error);
   }
+  return espnFetchGamesList(date);
 }
 
 export async function fetchGameDetail(gameId: string): Promise<GameDetail | null> {
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/games/${encodeURIComponent(gameId)}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data?: GameDetail | null };
+      return json?.data ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const res = await apiFetch<{ data: GameDetail }>(`/api/v1/games/${gameId}`, {
       revalidate: 15,
       tags: ['game-detail', `game-${gameId}`],
     });
-    return res?.data ?? null;
+    if (res?.data) return res.data;
   } catch (error) {
-    console.warn(`[API] Game detail fetch failed for ${gameId}:`, error);
-    return null;
+    console.warn(`[API] Game detail fetch failed for ${gameId}, using ESPN fallback:`, error);
   }
+  return espnFetchGameDetail(gameId);
 }
 
 export async function fetchGameBoxScore(gameId: string): Promise<GamePlayerStatsGroup | null> {
   try {
-    const res = await apiFetch<{ data: GamePlayerStatsGroup }>(`/api/v1/games/${gameId}/boxscore`, {
-      revalidate: 15,
-      tags: ['game-boxscore', `game-${gameId}`],
-    });
+    const res = await apiFetch<{ data: GamePlayerStatsGroup }>(
+      `/api/v1/games/${gameId}/boxscore`,
+      {
+        revalidate: 15,
+        tags: ['game-boxscore', `game-${gameId}`],
+      },
+    );
     return res?.data ?? null;
   } catch (error) {
     console.warn(`[API] Box score fetch failed for ${gameId}:`, error);
@@ -292,25 +400,46 @@ export async function fetchGameBoxScore(gameId: string): Promise<GamePlayerStats
   }
 }
 
-export async function fetchGamePlays(gameId: string, limit = 50): Promise<GamePlayByPlayEvent[]> {
+export async function fetchGamePlays(
+  gameId: string,
+  limit = 50,
+): Promise<GamePlayByPlayEvent[]> {
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/games/${encodeURIComponent(gameId)}/plays?limit=${limit}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return [];
+      const json = (await res.json()) as { data?: GamePlayByPlayEvent[] };
+      return json?.data ?? [];
+    } catch {
+      return [];
+    }
+  }
+
   try {
     const res = await apiFetch<{ data: GamePlayByPlayEvent[] }>(
       `/api/v1/games/${gameId}/plays?limit=${limit}`,
       { revalidate: 15, tags: ['game-plays', `game-${gameId}`] },
     );
-    return res?.data ?? [];
+    if (res?.data) return res.data;
   } catch (error) {
-    console.warn(`[API] Plays fetch failed for ${gameId}:`, error);
-    return [];
+    console.warn(`[API] Plays fetch failed for ${gameId}, using ESPN fallback:`, error);
   }
+  return espnFetchGamePlays(gameId, limit);
 }
 
-export async function fetchGameTeamStats(gameId: string): Promise<GameTeamStatsComparison | null> {
+export async function fetchGameTeamStats(
+  gameId: string,
+): Promise<GameTeamStatsComparison | null> {
   try {
-    const res = await apiFetch<{ data: GameTeamStatsComparison }>(`/api/v1/games/${gameId}/team-stats`, {
-      revalidate: 15,
-      tags: ['game-teamstats', `game-${gameId}`],
-    });
+    const res = await apiFetch<{ data: GameTeamStatsComparison }>(
+      `/api/v1/games/${gameId}/team-stats`,
+      {
+        revalidate: 15,
+        tags: ['game-teamstats', `game-${gameId}`],
+      },
+    );
     return res?.data ?? null;
   } catch (error) {
     console.warn(`[API] Team stats fetch failed for ${gameId}:`, error);
@@ -327,4 +456,3 @@ export async function checkApiHealth(): Promise<boolean> {
     return false;
   }
 }
-

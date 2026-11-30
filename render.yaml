@@ -2,6 +2,7 @@ services:
   - type: web
     name: naquadra-api
     env: node
+    healthCheckPath: /api/v1/health
     buildCommand: pnpm install && pnpm build --filter=@naquadra/api...
     startCommand: cd apps/api && pnpm start:prod
     envVars:
@@ -10,7 +11,7 @@ services:
       - key: SKIP_DB
         value: false
       - key: CORS_ORIGIN
-        value: https://naquadra.vercel.app
+        value: https://na-quadra-web.vercel.app,https://naquadra.vercel.app
       - key: JWT_SECRET
         generateValue: true
       - key: THROTTLE_TTL

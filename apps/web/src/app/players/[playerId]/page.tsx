@@ -1,5 +1,6 @@
 import { getTeam } from '@/data/teams';
 import { fetchPlayerDetail } from '@/lib/api';
+import { getCurrentNbaSeason } from '@/lib/season';
 import { PlayerHeadshot } from '@/components/features/players/PlayerHeadshot/PlayerHeadshot';
 import Link from 'next/link';
 import { Info } from 'lucide-react';
@@ -44,7 +45,7 @@ export default async function PlayerDetailPage({ params }: PageProps) {
 
   // Fallback temporary stats (since core API doesn't provide stats in the same endpoint)
   const s = {
-    season: '2025-26',
+    season: getCurrentNbaSeason(),
     ppg: 15.4,
     rpg: 5.2,
     apg: 4.1,

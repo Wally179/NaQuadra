@@ -18,7 +18,7 @@ export function Footer() {
           <span className={styles.separator}>•</span>
           <Link href="/glossary" className={styles.link}>Glossário</Link>
           <span className={styles.separator}>•</span>
-          <a href="https://github.com/NaQuadra" target="_blank" rel="noopener noreferrer" className={styles.link}>GitHub</a>
+          <a href="https://github.com/Wally179/NaQuadra" target="_blank" rel="noopener noreferrer" className={styles.link}>GitHub</a>
         </div>
       </div>
     </footer>

@@ -54,8 +54,8 @@ O projeto foi configurado para ser o mais *"Plug and Play"* possível, minimizan
 ### 1. Clonar e Instalar e Preparar
 Baixe as dependências utilizando o cache otimizado:
 ```bash
-git clone https://github.com/SeuUsuario/na-quadra.git
-cd na-quadra
+git clone https://github.com/Wally179/NaQuadra.git
+cd NaQuadra
 pnpm install
 ```
 

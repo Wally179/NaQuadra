@@ -14,7 +14,7 @@ async function proxyPrefsRequest(req: NextRequest, method: string, pathParts: st
     const authHeader = req.headers.get('Authorization');
     if (authHeader) headers.set('Authorization', authHeader);
 
-    const fetchOptions: RequestInit = { method, headers };
+    const fetchOptions: RequestInit = { method, headers, signal: AbortSignal.timeout(15000) };
 
     if (method !== 'GET' && method !== 'HEAD') {
       const body = await req.text();

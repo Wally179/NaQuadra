@@ -6,7 +6,7 @@ import styles from './page.module.css';
 import Link from 'next/link';
 
 interface PageProps {
-  searchParams: { q?: string };
+  searchParams: Promise<{ q?: string }>;
 }
 
 function formatHeight(usHeight: string): string {

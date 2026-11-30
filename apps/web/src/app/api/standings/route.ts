@@ -1,26 +1,33 @@
 // ============================================================
-// Na Quadra — API Route: Standings Proxy
-// Proxies standings requests through Next.js to avoid CORS issues
-// when the client-side component needs to fetch standings data.
+// Na Quadra — API Route: Standings Proxy (with ESPN fallback)
 // ============================================================
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { espnFetchStandings } from '@/lib/espn-fallback';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_BASE = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const confParam = req.nextUrl.searchParams.get('conference');
+  const conference = confParam === 'east' || confParam === 'west' ? confParam : undefined;
+  const query = conference ? `?conference=${conference}` : '';
+
   try {
-    const res = await fetch(`${API_BASE}/api/v1/standings`, {
+    const res = await fetch(`${API_BASE}/api/v1/standings${query}`, {
+      signal: AbortSignal.timeout(5000),
       next: { revalidate: 300, tags: ['standings'] },
-      headers: { 'Accept': 'application/json' },
+      headers: { Accept: 'application/json' },
     });
 
-    if (!res.ok) {
-      return NextResponse.json({ data: [] }, { status: res.status });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.data?.length > 0) {
+        return NextResponse.json(data);
+      }
     }
-
-    const data = await res.json();
-    return NextResponse.json(data);
   } catch {
-    return NextResponse.json({ data: [] }, { status: 502 });
+    // Fall through to direct ESPN fallback
   }
+
+  const fallback = await espnFetchStandings(conference);
+  return NextResponse.json({ data: fallback, meta: { total: fallback.length, source: 'espn-fallback' } });
 }

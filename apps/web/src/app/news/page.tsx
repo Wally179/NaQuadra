@@ -3,6 +3,8 @@ import { MOCK_ARTICLES } from '@/data/mock-articles';
 import { NewsFeed } from './NewsFeed';
 import type { Metadata } from 'next';
 
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: 'Notícias | Na Quadra',
   description: 'Últimas notícias, análises e destaques da NBA.',

@@ -131,7 +131,7 @@ export interface NormalizedStandingsEntry {
 // ── Metric conversion helpers (imperial → metric for BR audience) ──
 function feetInchesToMetric(ft: string): string {
   if (!ft || ft === '-') return ft;
-  const match = ft.match(/(\d+)'(\d+)"?/);
+  const match = ft.match(/(\d+)'\s*(\d+)"?/);
   if (!match) return ft;
   const meters = parseInt(match[1]) * 0.3048 + parseInt(match[2]) * 0.0254;
   return meters.toFixed(2).replace('.', ',') + ' m';
@@ -272,7 +272,7 @@ export class EspnService {
 
   // ── Standings ──
   async getStandings(): Promise<NormalizedStandingsEntry[]> {
-    const url = `https://site.web.api.espn.com/apis/v2/sports/basketball/nba/standings?season=2026`;
+    const url = `https://site.web.api.espn.com/apis/v2/sports/basketball/nba/standings`;
 
     try {
       const res = await this.fetchWithTimeout(url);
@@ -368,7 +368,7 @@ export class EspnService {
       return null;
     }
 
-    const url = `http://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/${playerId}`;
+    const url = `https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/${playerId}`;
 
     try {
       const res = await this.fetchWithTimeout(url);
@@ -406,7 +406,7 @@ export class EspnService {
         teamId: teamSlug,
         teamName: teamMapping?.name || 'Free Agent',
         teamAbbr: teamMapping?.espnAbbr || '-',
-        teamLogo: `https://a.espncdn.com/i/teamlogos/nba/500/${teamSlug}.png`,
+        teamLogo: `https://a.espncdn.com/i/teamlogos/nba/500/${(teamMapping?.espnAbbr || teamSlug).toLowerCase()}.png`,
         draftInfo: draft?.displayText || '-',
         experience: experience?.years || 0,
       };
@@ -419,7 +419,7 @@ export class EspnService {
   // ── News ──
   async getNews(): Promise<Record<string, unknown>[]> {
     // Fetch specifically Portuguese localized news with a higher limit to filter downstream
-    const url = 'http://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=30&lang=pt&region=br';
+    const url = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=30&lang=pt&region=br';
     try {
       const res = await this.fetchWithTimeout(url);
       if (!res.ok) throw new Error(`ESPN news responded ${res.status}`);
@@ -472,7 +472,7 @@ export class EspnService {
   async searchPlayer(query: string): Promise<EnrichedPlayerDetail | null> {
     const performSearch = async (q: string) => {
       try {
-        const url = `http://site.api.espn.com/apis/common/v3/search?region=us&lang=en&query=${encodeURIComponent(q)}&limit=25&type=player`;
+        const url = `https://site.api.espn.com/apis/common/v3/search?region=us&lang=en&query=${encodeURIComponent(q)}&limit=25&type=player`;
         const res = await this.fetchWithTimeout(url);
         if (!res.ok) return null;
         const data = (await res.json()) as { items?: any[] };
@@ -508,7 +508,7 @@ export class EspnService {
   // ── Single News Article ──
   async getNewsArticleBySlug(slug: string): Promise<Record<string, unknown> | null> {
     // Fetch full article list (unfiltered) and find by ID
-    const url = 'http://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=50&lang=pt&region=br';
+    const url = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/news?limit=50&lang=pt&region=br';
     try {
       const res = await this.fetchWithTimeout(url);
       if (!res.ok) throw new Error(`ESPN news responded ${res.status}`);

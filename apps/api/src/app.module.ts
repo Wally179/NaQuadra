@@ -36,42 +36,75 @@ import balldontlieConfig from './config/balldontlie.config';
 
 const logger = new Logger('AppModule');
 const SKIP_DB = process.env.SKIP_DB === 'true';
+const isProd = process.env.NODE_ENV === 'production';
 
-// ── Database imports (only when SKIP_DB is not true) ──
-const databaseImports = SKIP_DB
-  ? (() => {
-      logger.warn('⚠️  SKIP_DB=true — Running in ESPN-only mode (no PostgreSQL/MongoDB)');
-      return [];
-    })()
-  : [
+const hasValidPostgresUrl =
+  !SKIP_DB &&
+  process.env.SKIP_POSTGRES !== 'true' &&
+  (!isProd || Boolean(process.env.DATABASE_URL && !process.env.DATABASE_URL.includes('ep-host')));
+
+const hasValidMongoUri =
+  !SKIP_DB &&
+  process.env.SKIP_MONGO !== 'true' &&
+  (!isProd || Boolean(process.env.MONGODB_URI && !process.env.MONGODB_URI.includes('cluster.mongodb.net/naquadra')));
+
+if (SKIP_DB) {
+  logger.warn('⚠️  SKIP_DB=true — Running in ESPN-only mode (no PostgreSQL/MongoDB)');
+} else {
+  if (!hasValidPostgresUrl) {
+    logger.warn('⚠️  PostgreSQL disabled (SKIP_POSTGRES=true or DATABASE_URL missing)');
+  }
+  if (!hasValidMongoUri) {
+    logger.warn('⚠️  MongoDB disabled (SKIP_MONGO=true or MONGODB_URI missing)');
+  }
+}
+
+// ── PostgreSQL modules (conditional) ──
+const postgresImports = hasValidPostgresUrl
+  ? [
       TypeOrmModule.forRootAsync({
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({
           type: 'postgres' as const,
           url: config.get<string>('database.postgres.url'),
           entities: [__dirname + '/modules/**/*.entity{.ts,.js}'],
-          synchronize: true, // TODO: Replace with migrations before scaling. Needed for new auth entities.
-          ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
+          synchronize: true,
+          ssl: isProd ? { rejectUnauthorized: false } : undefined,
           logging: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
-          retryAttempts: 3,
-          retryDelay: 3000,
+          retryAttempts: 2,
+          retryDelay: 2000,
         }),
       }),
+      AuthModule,
+      TeamsModule,
+      FavoritesModule,
+      UserPreferencesModule,
+    ]
+  : [];
+
+// ── MongoDB modules (conditional) ──
+const mongoImports = hasValidMongoUri
+  ? [
       MongooseModule.forRootAsync({
         inject: [ConfigService],
         useFactory: (config: ConfigService) => ({
           uri: config.get<string>('database.mongodb.uri'),
           serverSelectionTimeoutMS: 5000,
+          connectTimeoutMS: 5000,
+          retryAttempts: 2,
+          retryDelay: 2000,
         }),
       }),
-      AuthModule,
-      TeamsModule,
       ArticlesModule,
       GlossaryModule,
-      FavoritesModule,
-      UserPreferencesModule,
-      PersonalizationModule,
-    ];
+    ]
+  : [];
+
+const databaseImports = [
+  ...postgresImports,
+  ...mongoImports,
+  PersonalizationModule,
+];
 
 @Module({
   imports: [

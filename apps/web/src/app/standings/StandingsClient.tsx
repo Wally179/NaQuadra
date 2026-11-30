@@ -5,6 +5,7 @@ import type { StandingsEntry } from '@naquadra/types';
 import Link from 'next/link';
 import { getTeam } from '@/data/teams';
 import { translateStreak } from '@/lib/formatters';
+import { getCurrentNbaSeason } from '@/lib/season';
 import styles from './page.module.css';
 
 type ConferenceTab = 'east' | 'west';
@@ -28,7 +29,7 @@ export function StandingsClient({ eastStandings, westStandings, isLive }: Standi
       <div className={styles.pageHeader}>
         <h1 className={styles.title}>Classificação</h1>
         <p className={styles.subtitle}>
-          Classificação da NBA — Temporada 2025-26
+          Classificação da NBA — Temporada {getCurrentNbaSeason()}
           {isLive && <span className={styles.liveBadge}>● AO VIVO</span>}
         </p>
       </div>

@@ -16,9 +16,33 @@ async function bootstrap() {
 
   // ── Security ──
   app.use(helmet());
+  const configuredOrigins = (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const defaultAllowedOrigins = [
+    'http://localhost:3000',
+    'https://na-quadra-web.vercel.app',
+    'https://naquadra.vercel.app',
+  ];
+  const allowedOrigins = new Set([...defaultAllowedOrigins, ...configuredOrigins]);
+
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    origin: (
+      origin: string | undefined,
+      callback: (err: Error | null, allow?: boolean) => void,
+    ) => {
+      // Allow server-to-server / curl / same-origin requests with no Origin header
+      if (!origin) return callback(null, true);
+      if (
+        allowedOrigins.has(origin) ||
+        /^https:\/\/na-?quadra[a-z0-9-]*\.vercel\.app$/i.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     credentials: true,
   });
 
@@ -73,8 +97,8 @@ async function bootstrap() {
 
   // ── Start ──
   const port = process.env.PORT || 4000;
-  await app.listen(port);
-  logger.log(`🏀 Na Quadra API running on http://localhost:${port}`);
+  await app.listen(port, '0.0.0.0');
+  logger.log(`🏀 Na Quadra API running on http://0.0.0.0:${port}`);
   logger.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
 }
 

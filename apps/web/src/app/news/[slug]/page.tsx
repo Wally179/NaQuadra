@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { fetchNewsArticle, fetchNews } from '@/lib/api';
+import { MOCK_ARTICLES } from '@/data/mock-articles';
 import { notFound } from 'next/navigation';
 import { ArticleCard } from '@/components/features/news/ArticleCard/ArticleCard';
 import { ArticleCardSkeleton } from '@/components/features/news/ArticleCard/ArticleCardSkeleton';
@@ -15,7 +16,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await fetchNewsArticle(slug);
+  const article = (await fetchNewsArticle(slug)) ?? MOCK_ARTICLES.find((a) => a.slug === slug) ?? null;
   if (!article) return { title: 'Notícia não encontrada' };
   return {
     title: `${article.title} | Na Quadra`,
@@ -76,7 +77,7 @@ function RelatedNewsSkeleton() {
 
 export default async function NewsArticlePage({ params }: PageProps) {
   const { slug } = await params;
-  const article = await fetchNewsArticle(slug);
+  const article = (await fetchNewsArticle(slug)) ?? MOCK_ARTICLES.find((a) => a.slug === slug) ?? null;
   
   if (!article) {
     notFound();

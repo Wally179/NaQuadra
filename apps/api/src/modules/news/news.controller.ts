@@ -1,7 +1,7 @@
 // ============================================================
 // Na Quadra — News Controller (ESPN Integration)
 // ============================================================
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Optional, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AggregatedNewsService } from './aggregated-news.service';
 import { UserPreferencesService } from '../user-preferences/user-preferences.service';
@@ -13,8 +13,8 @@ import { JwtAuthGuard, CurrentUser } from '../auth/guards/auth.guards';
 export class NewsController {
   constructor(
     private readonly newsService: AggregatedNewsService,
-    private readonly userPreferencesService: UserPreferencesService,
     private readonly personalizationService: PersonalizationService,
+    @Optional() private readonly userPreferencesService?: UserPreferencesService,
   ) {}
 
   @Get()
@@ -31,13 +31,16 @@ export class NewsController {
   @ApiOperation({ summary: 'Listar notícias recentes personalizadas para o usuário' })
   @ApiResponse({ status: 200, description: 'Feed de notícias ordenado por relevância' })
   async getPersonalizedNews(@CurrentUser('id') userId: string) {
+    const articles = await this.newsService.getNews();
+    if (!this.userPreferencesService) {
+      return { data: articles };
+    }
     const prefsData = await this.userPreferencesService.getPreferences(userId);
     const prefs = {
       favoriteTeamId: prefsData.nba.favoriteTeamId,
       followedTeamIds: prefsData.nba.followedTeamIds,
       favoritePlayerIds: prefsData.nba.favoritePlayerIds,
     };
-    const articles = await this.newsService.getNews();
     const data = this.personalizationService.sortNewsByRelevance(articles, prefs);
     return { data };
   }

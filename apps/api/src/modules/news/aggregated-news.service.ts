@@ -27,17 +27,18 @@ export class AggregatedNewsService implements OnModuleInit {
     this.GNEWS_API_KEY = this.config.get<string>('GNEWS_API_KEY', '');
   }
 
-  // ── Pre-populate cache on module init ──
-  // This ensures the first user request after a cold start doesn't have to
-  // wait for the ESPN + NewsAPI + GNews fetches — the cache is already warm.
-  async onModuleInit() {
-    this.logger.log('🔄 Pre-populating news cache on startup...');
-    try {
-      await this.fetchAndUpdateCache();
-      this.logger.log(`✅ News cache ready: ${this.cachedArticles.length} articles`);
-    } catch (error) {
-      this.logger.warn(`⚠️  Failed to pre-populate news cache: ${(error as Error).message}`);
-    }
+  // ── Pre-populate cache on module init (non-blocking) ──
+  // Fire-and-forget so NestJS binds the HTTP port immediately on cold start
+  // (preventing Render health check timeouts while external APIs respond).
+  onModuleInit() {
+    this.logger.log('🔄 Pre-populating news cache in background...');
+    this.fetchAndUpdateCache()
+      .then(() => {
+        this.logger.log(`✅ News cache ready: ${this.cachedArticles.length} articles`);
+      })
+      .catch((error) => {
+        this.logger.warn(`⚠️  Failed to pre-populate news cache: ${(error as Error).message}`);
+      });
   }
 
   async getNews(): Promise<NormalizedArticle[]> {
@@ -180,10 +181,21 @@ export class AggregatedNewsService implements OnModuleInit {
     return null;
   }
 
+  private async fetchWithTimeout(url: string, timeoutMs = 8000): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async fetchNewsApi(): Promise<NormalizedArticle[]> {
+    if (!this.NEWS_API_KEY) return [];
     try {
       const url = `https://newsapi.org/v2/top-headlines?country=br&category=sports&q=nba&apiKey=${this.NEWS_API_KEY}`;
-      const response = await fetch(url);
+      const response = await this.fetchWithTimeout(url);
       if (!response.ok) {
         throw new Error(`NewsAPI returned ${response.status}`);
       }
@@ -201,10 +213,11 @@ export class AggregatedNewsService implements OnModuleInit {
   }
 
   private async fetchGNews(): Promise<NormalizedArticle[]> {
+    if (!this.GNEWS_API_KEY) return [];
     try {
       // GNews max limit for free tier is 10
       const url = `https://gnews.io/api/v4/top-headlines?category=sports&q=nba OR basquete&lang=pt&country=br&apikey=${this.GNEWS_API_KEY}`;
-      const response = await fetch(url);
+      const response = await this.fetchWithTimeout(url);
       if (!response.ok) {
         throw new Error(`GNews returned ${response.status}`);
       }
