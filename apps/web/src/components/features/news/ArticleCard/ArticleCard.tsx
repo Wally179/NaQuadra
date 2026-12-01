@@ -27,7 +27,12 @@ export function ArticleCard({ article, featured = false }: ArticleCardProps) {
   const rel = isExternal ? 'noopener noreferrer' : undefined;
 
   return (
-    <Link href={href} target={target} rel={rel} style={{ textDecoration: 'none', display: 'block', height: '100%' }}>
+    <Link
+      href={href}
+      target={target}
+      rel={rel}
+      className={`${styles.cardLink} ${featured ? styles.featuredLink : ''}`}
+    >
       <article className={`${styles.card} ${featured ? styles.featured : ''}`}>
       {/* Image */}
       <div className={styles.imageWrapper}>

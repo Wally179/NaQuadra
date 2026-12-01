@@ -2,9 +2,21 @@
    Na Quadra — ArticleCard
    ============================================================ */
 
+.cardLink {
+  display: block;
+  text-decoration: none;
+  height: 100%;
+  border-radius: var(--nq-radius-lg);
+}
+
+.featuredLink {
+  grid-column: 1 / -1;
+}
+
 .card {
   display: flex;
   flex-direction: column;
+  height: 100%;
   background: var(--nq-bg-secondary);
   border-radius: var(--nq-radius-lg);
   border: 1px solid var(--nq-border-subtle);
