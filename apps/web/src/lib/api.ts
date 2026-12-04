@@ -12,6 +12,7 @@ import type {
   GamePlayerStatsGroup,
   GamePlayByPlayEvent,
   GameTeamStatsComparison,
+  PreGamePredictionAnalysis,
 } from '@naquadra/types';
 import {
   espnFetchScoreboard,
@@ -471,6 +472,38 @@ export async function fetchGameTeamStats(
     return res?.data ?? null;
   } catch (error) {
     console.warn(`[API] Team stats fetch failed for ${gameId}:`, error);
+    return null;
+  }
+}
+
+export async function fetchGameAnalysis(
+  gameId: string,
+): Promise<PreGamePredictionAnalysis | null> {
+  if (typeof window !== 'undefined') {
+    try {
+      const res = await fetch(`/api/games/${encodeURIComponent(gameId)}/analysis`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { data?: PreGamePredictionAnalysis | null };
+      return json?.data ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    const res = await apiFetch<{ data: PreGamePredictionAnalysis | null }>(
+      `/api/v1/games/${gameId}/analysis`,
+      {
+        revalidate: 300,
+        timeoutMs: 18_000,
+        tags: ['game-analysis', `game-${gameId}`],
+      },
+    );
+    return res?.data ?? null;
+  } catch (error) {
+    console.warn(`[API] Pre-game analysis fetch failed for ${gameId}:`, error);
     return null;
   }
 }

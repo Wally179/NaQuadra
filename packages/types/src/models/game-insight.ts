@@ -79,3 +79,64 @@ export interface KeyMoment {
   homeScore: number;
   awayScore: number;
 }
+
+// ── Pre-game AI Prediction & Injury Report ──
+
+export type PredictionConfidence = 'low' | 'medium' | 'high';
+
+export interface PlayerInjuryReport {
+  playerId: string;
+  playerName: string;
+  position: string;
+  headshot: string | null;
+  status: string;
+  statusLabel: string;
+  severity: 'out' | 'doubtful' | 'questionable' | 'probable' | 'day-to-day';
+  reason: string | null;
+  returnDate: string | null;
+}
+
+export interface BettingMarketSignals {
+  provider: string | null;
+  spreadDisplay: string | null;
+  spread: number | null;
+  overUnder: number | null;
+  homeMoneyLine: number | null;
+  awayMoneyLine: number | null;
+  homeImpliedProbability: number | null;
+  awayImpliedProbability: number | null;
+  espnBpiHomeWinPct: number | null;
+  espnBpiAwayWinPct: number | null;
+}
+
+export interface PreGameKeyFactor {
+  title: string;
+  detail: string;
+  advantage: 'home' | 'away' | 'neutral';
+}
+
+export interface PreGamePredictionAnalysis {
+  gameId: string;
+  generatedAt: string;
+  expiresAt: string;
+  source: 'groq-ai' | 'statistical-fallback';
+  model: string;
+  winProbability: {
+    home: number;
+    away: number;
+  };
+  favoredTeamId: string;
+  favoredTeamAbbr: string;
+  confidence: PredictionConfidence;
+  confidenceLabel: string;
+  projectedPaceOrTotal: string | null;
+  headline: string;
+  tacticalSummary: string;
+  keyFactors: PreGameKeyFactor[];
+  injuryImpactSummary: string;
+  injuries: {
+    home: PlayerInjuryReport[];
+    away: PlayerInjuryReport[];
+  };
+  marketSignals: BettingMarketSignals | null;
+}

@@ -7,6 +7,7 @@ import { ApiTags, ApiOperation, ApiQuery, ApiResponse, ApiParam } from '@nestjs/
 import { GamesService } from './games.service';
 import { GameStatsService } from './game-stats.service';
 import { LiveGamesService } from './live-games.service';
+import { PreGameAnalysisService } from './pre-game-analysis.service';
 
 @ApiTags('games')
 @Controller('games')
@@ -15,6 +16,7 @@ export class GamesController {
     private readonly gamesService: GamesService,
     private readonly gameStatsService: GameStatsService,
     private readonly liveGamesService: LiveGamesService,
+    private readonly preGameAnalysisService: PreGameAnalysisService,
   ) {}
 
   @Get('scoreboard')
@@ -76,5 +78,14 @@ export class GamesController {
   async getTeamStats(@Param('gameId') gameId: string) {
     const stats = await this.gameStatsService.getTeamStats(gameId);
     return { data: stats };
+  }
+
+  @Get(':gameId/analysis')
+  @ApiOperation({ summary: 'Análise pré-jogo gerada por IA (Groq) com métricas de mercado e lesões' })
+  @ApiParam({ name: 'gameId', description: 'ESPN Event ID' })
+  @ApiResponse({ status: 200, description: 'PreGamePredictionAnalysis' })
+  async getPreGameAnalysis(@Param('gameId') gameId: string) {
+    const analysis = await this.preGameAnalysisService.getAnalysis(gameId);
+    return { data: analysis };
   }
 }

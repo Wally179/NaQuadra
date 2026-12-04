@@ -33,6 +33,7 @@ import databaseConfig from './config/database.config';
 import authConfig from './config/auth.config';
 import espnConfig from './config/espn.config';
 import balldontlieConfig from './config/balldontlie.config';
+import aiConfig from './config/ai.config';
 
 const logger = new Logger('AppModule');
 const SKIP_DB = process.env.SKIP_DB === 'true';
@@ -111,7 +112,7 @@ const databaseImports = [
     // ── Always loaded ──
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, databaseConfig, authConfig, espnConfig, balldontlieConfig],
+      load: [appConfig, databaseConfig, authConfig, espnConfig, balldontlieConfig, aiConfig],
       envFilePath: ['.env.local', '.env', '../../.env.local', '../../.env', '.env.example'],
     }),
     ThrottlerModule.forRootAsync({
@@ -122,9 +123,9 @@ const databaseImports = [
       }]),
     }),
 
-    // ESPN-only modules (always available)
+    // ESPN-only modules (always available; GamesModule optionally persists AI cache to MongoDB)
     PlayersModule,
-    GamesModule,
+    GamesModule.register({ useMongo: hasValidMongoUri }),
     StandingsModule,
     HealthModule,
     NewsModule,

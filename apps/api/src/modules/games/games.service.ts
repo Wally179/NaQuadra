@@ -75,7 +75,10 @@ export class GamesService {
   // ── Single game detail ──
   async getGameDetail(eventId: string): Promise<GameDetail | null> {
     // Go directly to ESPN Summary endpoint — works for ANY game, any date
-    const scoreItem = await this.espnService.getNormalizedEvent(eventId);
+    const espnSummary = await this.espnService.getEventSummary(eventId);
+    const scoreItem = espnSummary
+      ? this.espnService.normalizeEventFromSummary(eventId, espnSummary)
+      : null;
 
     if (!scoreItem) {
       this.logger.warn(`Game ${eventId} not found via ESPN summary`);
@@ -92,7 +95,7 @@ export class GamesService {
       (isLive || isFinal) ? this.gameStatsService.getLeaders(eventId, isLive) : null,
       (isLive || isFinal) ? this.gameStatsService.getPlayerStats(eventId, isLive) : null,
       (isLive || isFinal) ? this.gameStatsService.getPeriodScores(eventId, isLive) : null,
-      summary.status === 'scheduled' ? this.buildPreview(summary) : null,
+      summary.status === 'scheduled' ? this.buildPreview(summary, espnSummary!) : null,
     ]);
 
     if (periodScores) {
@@ -109,28 +112,42 @@ export class GamesService {
   }
 
   // ── Build pre-game preview ──
-  private async buildPreview(summary: GameSummary): Promise<GamePreview | null> {
+  private async buildPreview(
+    summary: GameSummary,
+    espnSummary?: Record<string, unknown>,
+  ): Promise<GamePreview | null> {
     const homeBdlId = SLUG_TO_BDL[summary.homeTeam.id];
     const awayBdlId = SLUG_TO_BDL[summary.awayTeam.id];
-
-    if (!homeBdlId || !awayBdlId) return null;
+    const espnSignals = espnSummary ? this.espnService.extractPreGameSignals(espnSummary) : null;
 
     try {
-      const [homeRecent, awayRecent, h2h] = await Promise.all([
-        this.ballDontLieService.getRecentGames(homeBdlId),
-        this.ballDontLieService.getRecentGames(awayBdlId),
-        this.ballDontLieService.getHeadToHead(homeBdlId, awayBdlId),
-      ]);
+      const [homeRecent, awayRecent, h2h] =
+        homeBdlId && awayBdlId
+          ? await Promise.all([
+              this.ballDontLieService.getRecentGames(homeBdlId),
+              this.ballDontLieService.getRecentGames(awayBdlId),
+              this.ballDontLieService.getHeadToHead(homeBdlId, awayBdlId),
+            ])
+          : [[], [], []];
 
       return {
-        homeRecentForm: homeRecent,
-        awayRecentForm: awayRecent,
-        headToHead: h2h,
-        homeKeyPlayers: [], // Will be enriched in Phase 2
+        homeRecentForm: homeRecent.length > 0 ? homeRecent : (espnSignals?.recentForm.home ?? []),
+        awayRecentForm: awayRecent.length > 0 ? awayRecent : (espnSignals?.recentForm.away ?? []),
+        headToHead: h2h.length > 0 ? h2h : (espnSignals?.seasonSeries ?? []),
+        homeKeyPlayers: [],
         awayKeyPlayers: [],
       };
     } catch (error) {
       this.logger.error(`Failed to build preview for game`, (error as Error).message);
+      if (espnSignals) {
+        return {
+          homeRecentForm: espnSignals.recentForm.home,
+          awayRecentForm: espnSignals.recentForm.away,
+          headToHead: espnSignals.seasonSeries,
+          homeKeyPlayers: [],
+          awayKeyPlayers: [],
+        };
+      }
       return null;
     }
   }

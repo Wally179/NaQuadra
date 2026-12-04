@@ -4,14 +4,19 @@ import { useState, useEffect, useCallback, memo } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { fetchGameDetail, fetchGamePlays } from '@/lib/api';
+import { fetchGameDetail, fetchGamePlays, fetchGameAnalysis } from '@/lib/api';
 import { translateSeries } from '@/lib/formatters';
+import {
+  PreGameAnalysisSection,
+  PreGameAnalysisSkeleton,
+} from '@/components/features/games/PreGameAnalysis/PreGameAnalysis';
 import type {
   GameDetail,
   GamePlayByPlayEvent,
   GameTeamStatsComparison,
   GameLeadersData,
   GamePlayerStatsGroup,
+  PreGamePredictionAnalysis,
 } from '@naquadra/types';
 import type { CSSProperties } from 'react';
 import styles from './page.module.css';
@@ -364,6 +369,8 @@ export default function GameDetailPage() {
 
   const [detail, setDetail] = useState<GameDetail | null>(null);
   const [plays, setPlays] = useState<GamePlayByPlayEvent[]>([]);
+  const [analysis, setAnalysis] = useState<PreGamePredictionAnalysis | null>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>('resumo');
 
@@ -398,6 +405,28 @@ export default function GameDetailPage() {
 
     return () => clearInterval(interval);
   }, [gameStatus, loadDetail]);
+
+  // Fetch AI pre-game prediction analysis asynchronously for scheduled games
+  useEffect(() => {
+    if (gameStatus !== 'scheduled') return;
+    let cancelled = false;
+    setAnalysisLoading(true);
+
+    fetchGameAnalysis(gameId)
+      .then((res) => {
+        if (!cancelled) setAnalysis(res);
+      })
+      .catch((err) => {
+        console.error('Failed to load pre-game analysis:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setAnalysisLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [gameId, gameStatus]);
 
   if (loading) {
     return (
@@ -531,6 +560,16 @@ export default function GameDetailPage() {
         {/* Scheduled Game Pre-game Section */}
         {detail.summary.status === 'scheduled' && (
           <>
+            {analysisLoading && <PreGameAnalysisSkeleton />}
+
+            {!analysisLoading && analysis && (
+              <PreGameAnalysisSection
+                analysis={analysis}
+                homeTeam={detail.summary.homeTeam}
+                awayTeam={detail.summary.awayTeam}
+              />
+            )}
+
             {detail.preview && (detail.preview.homeRecentForm.length > 0 || detail.preview.awayRecentForm.length > 0) && (
               <div className={styles.section}>
                 <h3 className={styles.sectionTitle}>Últimos Jogos</h3>
@@ -577,13 +616,15 @@ export default function GameDetailPage() {
               </div>
             )}
 
-            <div className={styles.section}>
-              <h3 className={styles.sectionTitle}>Pré-Jogo</h3>
-              <p style={{ color: 'var(--nq-text-secondary)', fontSize: 'var(--nq-text-sm)', lineHeight: 1.6 }}>
-                Partida entre <strong>{detail.summary.awayTeam.name}</strong> ({detail.summary.awayTeam.record}) e{' '}
-                <strong>{detail.summary.homeTeam.name}</strong> ({detail.summary.homeTeam.record}). As estatísticas ao vivo, box score e lance a lance ficarão disponíveis assim que a bola subir.
-              </p>
-            </div>
+            {!analysisLoading && !analysis && (
+              <div className={styles.section}>
+                <h3 className={styles.sectionTitle}>Pré-Jogo</h3>
+                <p style={{ color: 'var(--nq-text-secondary)', fontSize: 'var(--nq-text-sm)', lineHeight: 1.6 }}>
+                  Partida entre <strong>{detail.summary.awayTeam.name}</strong> ({detail.summary.awayTeam.record}) e{' '}
+                  <strong>{detail.summary.homeTeam.name}</strong> ({detail.summary.homeTeam.record}). As estatísticas ao vivo, box score e lance a lance ficarão disponíveis assim que a bola subir.
+                </p>
+              </div>
+            )}
           </>
         )}
 
